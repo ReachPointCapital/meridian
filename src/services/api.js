@@ -37,7 +37,6 @@ export const api = {
   centralBanks: () => get(`${BASE}/api/dashboard?type=centralbanks`),
   m2: () => get(`${BASE}/api/dashboard?type=m2`),
   economicReleases: () => get(`${BASE}/api/dashboard?type=releases`),
-  dailyBrief: () => get(`${BASE}/api/content?type=dailybrief`),
   heatmap: () => get(`${BASE}/api/market?type=heatmap`),
   modelData: (symbol) => get(`${BASE}/api/model-data?symbol=${encodeURIComponent(symbol)}`),
   modelFinancials: (symbol) => get(`${BASE}/api/financials?symbol=${encodeURIComponent(symbol)}&type=all`),

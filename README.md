@@ -38,7 +38,6 @@ need for `vercel dev`. Editing a file in `api/` or `src/` takes effect without a
 | `POLYGON_KEY` | Price charts (optional, Yahoo is the fallback) |
 | `FMP_KEY`, `ALPHA_VANTAGE_KEY` | Fallback data sources (optional) |
 | `FRED_API_KEY` | Central-bank rates, M2 and economic releases (optional, without it those panels show stale fallback data) |
-| `ANTHROPIC_API_KEY` | The AI daily brief (optional, the feature is off without it) |
 
 Variables starting with `REACT_APP_` are public: they are built into the site. Keep everything else in `.env`, which is
 git-ignored.

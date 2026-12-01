@@ -1345,55 +1345,6 @@ function MostShortedPanel({ onNavigate }) {
   );
 }
 
-// ── AI Daily Brief ──
-function AIDailyBrief() {
-  const [brief, setBrief] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-
-  useEffect(() => {
-    (async () => {
-      try {
-        const data = await api.dailyBrief();
-        if (data?.brief) {
-          setBrief(data);
-        } else if (data?.message) {
-          setError(data.message);
-        }
-      } catch {
-        setError('Failed to load daily brief');
-      }
-      setLoading(false);
-    })();
-  }, []);
-
-  // Hide entirely if API key not configured
-  if (!loading && error && (error.toLowerCase().includes('api key') || error.toLowerCase().includes('unavailable'))) return null;
-  // Hide if no data and not loading
-  if (!loading && !brief?.brief && !error) return null;
-
-  return (
-    <div style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)', overflow: 'hidden', boxShadow: 'var(--card-shadow)', marginBottom: '0' }}>
-      <div style={{ padding: '8px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: brief?.brief ? '1px solid var(--border-color)' : 'none' }}>
-        <span style={{ color: 'var(--gold)', fontSize: '10px', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase' }}>AI Market Daily Brief</span>
-        {brief?.generatedAt && <span style={{ color: 'var(--text-tertiary)', fontSize: '9px' }}>{new Date(brief.generatedAt).toLocaleTimeString()}</span>}
-      </div>
-      {loading ? (
-        <div style={{ padding: '8px 14px' }}>
-          <div className="skeleton" style={{ height: '12px', width: '90%' }} />
-        </div>
-      ) : brief?.brief ? (
-        <div style={{ padding: '12px 14px' }}>
-          {brief.brief.split('\n\n').map((p, i) => (
-            <p key={i} style={{ color: 'var(--text-secondary)', fontSize: '12px', lineHeight: 1.6, margin: i === 0 ? 0 : '10px 0 0' }}>{p}</p>
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-
 // ── Global Exchange Status ──
 const EXCHANGE_INDEX_MAP = {
   'NYSE': '^NYA', 'NASDAQ': '^IXIC', 'LSE': '^FTSE', 'Euronext': '^FCHI', 'FSE': '^GDAXI',
@@ -1527,8 +1478,6 @@ export default function Dashboard({ setActiveTab }) {
           Real-time market overview, movers, sectors, and economic events
         </p>
       </div>
-
-      <AIDailyBrief />
 
       <IndexPerformancePanel />
 

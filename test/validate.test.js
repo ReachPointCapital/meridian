@@ -74,7 +74,7 @@ test('normalizeQuery accepts the values the frontend sends', () => {
 
 // Every `type=` value the frontend sends (src/services/api.js and the pages). One of them, m2, has a digit.
 const FRONTEND_TYPES = ['actives', 'all', 'analysis', 'analyst', 'article', 'calendar', 'centralbanks', 'commodities', 'crypto',
-  'dailybrief', 'earnings', 'earningshistory', 'feargreed', 'forex', 'gainers', 'globalindices', 'heatmap', 'ipos', 'losers',
+  'earnings', 'earningshistory', 'feargreed', 'forex', 'gainers', 'globalindices', 'heatmap', 'ipos', 'losers',
   'm2', 'macro', 'news', 'profile', 'quote', 'releases', 'sectors', 'shorts', 'yields'];
 
 test('normalizeQuery accepts every type the frontend sends', () => {
