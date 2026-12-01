@@ -51,14 +51,13 @@ rebinding). Closing it needs an outbound proxy.
 | releases, M2, central banks | FRED public CSV (`fredgraph.csv`) and the Bank of England CSV | No API key. When a source is down the endpoint errors; nothing is invented. Update `FOMC_2026` in `api/_macro.js` each year. |
 | IPOs | SEC EDGAR full-text search (424B4 and S-1) | |
 | peers | Yahoo recommendations | Same `{ peers: [{ symbol, peersList }] }` shape the Models page reads. |
-| AI brief | Anthropic Messages API | Optional. `ANTHROPIC_API_KEY`; model from `ANTHROPIC_MODEL` (default `claude-sonnet-5-5`). 7 s timeout. |
 
 `GET /api/health` answers without touching any upstream, for uptime monitors.
 
 ## Environment variables
 
-`FMP_KEY` (fallbacks and the earnings calendar), `POLYGON_KEY` (chart), `ALPHA_VANTAGE_KEY` (movers fallback),
-`ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL` (AI brief). `FRED_API_KEY` and `TIINGO_KEY` are no longer used.
+`FMP_KEY` (fallbacks and the earnings calendar), `POLYGON_KEY` (chart), `ALPHA_VANTAGE_KEY` (movers fallback).
+`FRED_API_KEY` and `TIINGO_KEY` are no longer used.
 
 **Rotate `FMP_KEY`.** Earlier versions of `company.js` and `dashboard.js` logged full FMP URLs, key included, to the
 Vercel logs. Logs are not secret storage: create a new key and retire the old one.

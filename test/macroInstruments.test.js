@@ -5,7 +5,7 @@ const path = require('node:path');
 const { MACRO_INSTRUMENTS, INDICES } = require('../api/_marketData');
 const { parseSymbol } = require('../api/_validate');
 
-// The market snapshot, the daily brief and the macro screens all read this list. Its headline rows are the index
+// The market snapshot and the macro screens both read this list. Its headline rows are the index
 // levels themselves, never the SPY/QQQ/DIA/IWM funds: a fund price is about a tenth of the index and reads as wrong.
 const HEADLINE = [
   ['^GSPC', 'S&P 500'],

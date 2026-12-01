@@ -53,7 +53,7 @@ const INDICES = [
   { symbol: '^AXJO', name: 'ASX 200', region: 'Asia' },
 ];
 
-// What the dashboard's market snapshot (api/dashboard.js) and the daily brief (api/content.js) read, one batched quote
+// What the dashboard's market snapshot (api/dashboard.js) reads, one batched quote
 // request. The first four rows are the headline index levels, not the SPY/QQQ/DIA/IWM funds: a fund price is about a
 // tenth of its index and reads as wrong under an index name. test/macroInstruments.test.js guards this.
 const MACRO_INSTRUMENTS = [
