@@ -26,7 +26,6 @@
     }
   ],
   "rewrites": [
-    { "source": "/api/(.*)", "destination": "/api/$1" },
-    { "source": "/(login|signup|reset-password|account|watchlist|portfolio)", "destination": "/app.html" }
+    { "source": "/api/(.*)", "destination": "/api/$1" }
   ]
 }
