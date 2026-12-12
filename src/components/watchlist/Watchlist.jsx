@@ -4,13 +4,14 @@ import { getQuotes } from '../../services/fmp';
 import { formatPrice, formatPercent, formatMarketCap, formatVolume } from '../../utils/formatters';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
-import { supabase } from '../../lib/supabase';
+import { getWatchlist, putWatchlist } from '../../lib/identity';
 
 const DEFAULT_TICKERS = ['SPY', 'QQQ', 'AAPL', 'MSFT', 'TSLA', 'NVDA', 'BTC-USD'];
 
 export default function Watchlist({ setActiveTab }) {
   const { setActiveSymbol } = useApp();
-  const { user } = useAuth();
+  const { user, csrf } = useAuth();
+  const [synced, setSynced] = useState(false); // the saved list has been read for this sign-in, so changes may be written back
   const [tickers, setTickers] = useState(() => {
     try {
       const stored = JSON.parse(localStorage.getItem('meridian-watchlist'));
@@ -23,26 +24,20 @@ export default function Watchlist({ setActiveTab }) {
   const [dragIdx, setDragIdx] = useState(null);
   const [dragOverIdx, setDragOverIdx] = useState(null);
 
-  // Load watchlist from Supabase for logged-in users
+  // Load the saved watchlist for a signed-in person. First sign-in with nothing saved keeps the one in this browser.
   useEffect(() => {
-    if (!user || !supabase) return;
+    setSynced(false);
+    if (!user) return;
+    let live = true;
     (async () => {
-      const { data } = await supabase
-        .from('watchlists')
-        .select('ticker')
-        .eq('user_id', user.id)
-        .order('created_at', { ascending: true });
-      if (data && data.length > 0) {
-        setTickers(data.map(r => r.ticker));
-      } else {
-        // Migrate localStorage to Supabase on first login
-        const local = JSON.parse(localStorage.getItem('meridian-watchlist') || '[]');
-        if (local.length > 0) {
-          const rows = local.map(t => ({ user_id: user.id, ticker: t }));
-          await supabase.from('watchlists').upsert(rows, { onConflict: 'user_id,ticker' });
-        }
-      }
+      try {
+        const saved = await getWatchlist();
+        if (!live) return;
+        if (saved && saved.length > 0) setTickers(saved);
+        setSynced(true);
+      } catch { /* could not read it: do not write over what is saved */ }
     })();
+    return () => { live = false; };
   }, [user]);
 
   // Persist tickers
@@ -50,18 +45,11 @@ export default function Watchlist({ setActiveTab }) {
     localStorage.setItem('meridian-watchlist', JSON.stringify(tickers));
   }, [tickers]);
 
-  // Sync to Supabase when tickers change (for logged-in users)
+  // Save changes for a signed-in person (only after the saved list was read, so a slow load never overwrites it).
   useEffect(() => {
-    if (!user || !supabase) return;
-    (async () => {
-      // Delete all and re-insert to preserve order
-      await supabase.from('watchlists').delete().eq('user_id', user.id);
-      if (tickers.length > 0) {
-        const rows = tickers.map(t => ({ user_id: user.id, ticker: t }));
-        await supabase.from('watchlists').insert(rows);
-      }
-    })();
-  }, [tickers, user]);
+    if (!user || !synced) return;
+    putWatchlist(tickers, csrf).catch(() => {});
+  }, [tickers, user, synced, csrf]);
 
   const fetchAll = useCallback(async () => {
     if (tickers.length === 0) return;
