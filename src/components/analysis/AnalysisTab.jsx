@@ -10,7 +10,7 @@ import { formatPrice, formatMarketCap, formatPercent, formatDividendYield } from
 import { calculateRSI, checkCrossSignal, calculateMACD, volumeTrend, pricePosition } from '../../utils/technicals';
 import { TrendingUp, TrendingDown, Minus, AlertTriangle, Copy, Check, Save, ExternalLink, Info } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { supabase } from '../../lib/supabase';
+import { getNote, putNote } from '../../lib/identity';
 import TickerSearch from '../TickerSearch';
 import InfoTooltip from '../ui/InfoTooltip';
 import PriceChart from '../terminal/PriceChart';
@@ -1196,7 +1196,7 @@ function AutoThesis({ quote, analyst, technicals, valuation, profile, financials
 
 // ── User Notes ──
 function UserNotes({ symbol }) {
-  const { user } = useAuth();
+  const { user, csrf } = useAuth();
   const [notes, setNotes] = useState('');
   const [saved, setSaved] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -1204,14 +1204,13 @@ function UserNotes({ symbol }) {
 
   useEffect(() => {
     setSaved(false);
-    if (user && supabase) {
-      // Load from Supabase
-      supabase.from('notes').select('content').eq('user_id', user.id).eq('ticker', symbol).single()
-        .then(({ data }) => {
-          const content = data?.content || '';
-          setNotes(content);
-          setExpanded(content.length > 0);
-        });
+    if (user) {
+      // Load the saved note for this person
+      let live = true;
+      getNote(symbol)
+        .then((content) => { if (!live) return; setNotes(content); setExpanded(content.length > 0); })
+        .catch(() => {});
+      return () => { live = false; };
     } else {
       const stored = localStorage.getItem(`thesis_${symbol}`) || '';
       setNotes(stored);
@@ -1220,11 +1219,8 @@ function UserNotes({ symbol }) {
   }, [symbol, user]);
 
   const handleSave = async () => {
-    if (user && supabase) {
-      await supabase.from('notes').upsert(
-        { user_id: user.id, ticker: symbol, content: notes, updated_at: new Date().toISOString() },
-        { onConflict: 'user_id,ticker' }
-      );
+    if (user) {
+      try { await putNote(symbol, notes, csrf); } catch { return; }
     } else {
       localStorage.setItem(`thesis_${symbol}`, notes);
     }

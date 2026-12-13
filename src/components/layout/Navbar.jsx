@@ -7,8 +7,6 @@ import { usePro } from '../../context/ProContext';
 import { useAuth } from '../../context/AuthContext';
 import TickerSearch from '../TickerSearch';
 import AuthModal from '../auth/AuthModal';
-import NamePromptModal from '../auth/NamePromptModal';
-import { hasSkippedNamePrompt } from '../../lib/auth';
 
 function isMarketOpen() {
   const now = new Date();
@@ -45,8 +43,6 @@ export default function Navbar({ activeTab, setActiveTab, alertCount = 0, onAler
   const [navOpen, setNavOpen] = useState(false);
   const [isNarrow, setIsNarrow] = useState(window.innerWidth < 1100);
   const [isPhone, setIsPhone] = useState(window.innerWidth < 720);
-  const [showNamePrompt, setShowNamePrompt] = useState(false);
-  const [prevUser, setPrevUser] = useState(null);
   const avatarRef = useRef(null);
   const navMenuRef = useRef(null);
 
@@ -89,16 +85,6 @@ export default function Navbar({ activeTab, setActiveTab, alertCount = 0, onAler
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
   }, [navOpen]);
-
-  // Detect new email user (no full_name) and show name prompt
-  useEffect(() => {
-    if (!user || prevUser?.id === user.id) return;
-    setPrevUser(user);
-    const fullName = user.user_metadata?.full_name;
-    if (!fullName && !hasSkippedNamePrompt(user.id)) {
-      setShowNamePrompt(true);
-    }
-  }, [user, prevUser]);
 
   const formatTime = (date) => {
     return date.toLocaleTimeString('en-US', {
@@ -506,7 +492,6 @@ export default function Navbar({ activeTab, setActiveTab, alertCount = 0, onAler
     {/* Dialogs sit beside the nav, not inside it: the nav's backdrop-filter would otherwise become their containing
         block and shrink their full-screen overlay to the height of the bar. */}
     {authModal && <AuthModal onClose={() => setAuthModal(null)} initialMode={authModal} />}
-    {showNamePrompt && <NamePromptModal userId={user?.id} onClose={() => setShowNamePrompt(false)} />}
     </>
   );
 }

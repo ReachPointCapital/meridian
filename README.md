@@ -34,7 +34,7 @@ need for `vercel dev`. Editing a file in `api/` or `src/` takes effect without a
 ### Environment variables
 | Variable | Used for |
 | --- | --- |
-| `REACT_APP_SUPABASE_URL`, `REACT_APP_SUPABASE_ANON_KEY` | Sign-in, watchlist and notes (browser). Set up in [docs/supabase-setup.md](docs/supabase-setup.md) |
+| `REACT_APP_ACCOUNTS_URL` | Optional. Where accounts live (default `https://reachpointcapital.com/tranche`). Sign-in is Google, shared with tranche_. |
 | `POLYGON_KEY` | Price charts (optional, Yahoo is the fallback) |
 | `FMP_KEY`, `ALPHA_VANTAGE_KEY` | Fallback data sources (optional) |
 | `FRED_API_KEY` | Central-bank rates, M2 and economic releases (optional, without it those panels show stale fallback data) |
@@ -55,7 +55,6 @@ npm run test:utils   # formatters, theme contrast, sign-in helpers, price flash,
 | `src/` | The React app. Theme tokens (colors, radii, motion) live in `src/index.css`. |
 | `api/` | Vercel serverless functions. Files starting with `_` are shared helpers, not endpoints. |
 | `test/` | Tests and fixtures for `api/` |
-| `supabase/schema.sql` | Database tables and row-level security for accounts |
 | `docs/` | Setup guides |
 
 ## Search and link previews
