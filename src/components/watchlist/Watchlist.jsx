@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Plus, X, RefreshCw, GripVertical } from 'lucide-react';
 import { getQuotes } from '../../services/fmp';
+import { checkSymbol } from '../../utils/watchlistSymbol';
 import { formatPrice, formatPercent, formatMarketCap, formatVolume } from '../../utils/formatters';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
@@ -19,6 +20,8 @@ export default function Watchlist({ setActiveTab }) {
     } catch { return DEFAULT_TICKERS; }
   });
   const [input, setInput] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [addError, setAddError] = useState('');
   const [quotes, setQuotes] = useState({});
   const [loading, setLoading] = useState(false);
   const [dragIdx, setDragIdx] = useState(null);
@@ -72,11 +75,22 @@ export default function Watchlist({ setActiveTab }) {
     return () => clearInterval(interval);
   }, [fetchAll, tickers.length]);
 
-  const addTicker = () => {
-    const sym = input.trim().toUpperCase();
-    if (sym && !tickers.includes(sym)) {
-      setTickers(prev => [...prev, sym]);
+  // A symbol is checked (shape, then a quote lookup) before it joins the list, so a typo does not sit there as a row of dashes.
+  const addTicker = async () => {
+    if (adding || !input.trim()) return;
+    setAdding(true);
+    setAddError('');
+    const result = await checkSymbol(input, getQuotes);
+    setAdding(false);
+    if (!result.ok) {
+      setAddError({
+        invalid: 'That does not look like a ticker symbol.',
+        unknown: `We could not find "${input.trim().toUpperCase()}". Check the spelling.`,
+        unavailable: 'Could not check that symbol right now. Please try again in a moment.',
+      }[result.reason]);
+      return;
     }
+    setTickers(prev => (prev.includes(result.symbol) ? prev : [...prev, result.symbol]));
     setInput('');
   };
 
@@ -133,9 +147,10 @@ export default function Watchlist({ setActiveTab }) {
         <div style={{ padding: '8px 16px', borderBottom: '1px solid var(--border-color)', display: 'flex', gap: '6px' }}>
           <input
             value={input}
-            onChange={e => setInput(e.target.value.toUpperCase())}
+            onChange={e => { setInput(e.target.value.toUpperCase()); if (addError) setAddError(''); }}
             onKeyDown={e => e.key === 'Enter' && addTicker()}
             placeholder="Add ticker..."
+            aria-label="Add a ticker symbol"
             style={{
               flex: 1,
               background: 'var(--bg-primary)',
@@ -150,6 +165,8 @@ export default function Watchlist({ setActiveTab }) {
           />
           <button
             onClick={addTicker}
+            disabled={adding}
+            aria-label="Add ticker to watchlist"
             style={{
               backgroundColor: 'var(--gold)',
               border: 'none',
@@ -164,6 +181,9 @@ export default function Watchlist({ setActiveTab }) {
             <Plus size={14} />
           </button>
         </div>
+        {addError && (
+          <p role="alert" style={{ color: 'var(--red, #e5484d)', fontSize: '11px', margin: 0, padding: '6px 16px 0' }}>{addError}</p>
+        )}
 
         {tickers.length === 0 ? (
           <div style={{ padding: '60px 16px', textAlign: 'center' }}>
@@ -243,6 +263,7 @@ export default function Watchlist({ setActiveTab }) {
                       <td style={{ padding: '8px 10px', textAlign: 'right' }}>
                         <button
                           onClick={e => { e.stopPropagation(); removeTicker(sym); }}
+                          aria-label={`Remove ${sym} from watchlist`}
                           style={{ background: 'none', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer', padding: '2px', opacity: 0.5, transition: 'opacity 150ms' }}
                           onMouseEnter={e => e.currentTarget.style.opacity = 1}
                           onMouseLeave={e => e.currentTarget.style.opacity = 0.5}

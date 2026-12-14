@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Search, X } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { api } from '../services/api';
+import { dropdownLayout } from '../utils/searchDropdown';
 
 export default function TickerSearch({ onSelect, placeholder, defaultValue, autoFocus, size = 'lg' }) {
   const { theme } = useTheme();
@@ -103,6 +104,13 @@ export default function TickerSearch({ onSelect, placeholder, defaultValue, auto
 
   const isLarge = size === 'lg';
 
+  // The results box is at least wide enough for a whole row, even under the compact header input, and grows toward
+  // whichever side of the input has room.
+  const layout = dropdownLayout(
+    containerRef.current ? containerRef.current.getBoundingClientRect() : null,
+    typeof window !== 'undefined' ? window.innerWidth : undefined,
+  );
+
   return (
     <div ref={containerRef} style={{ position: 'relative', width: '100%' }}>
       {/* Input */}
@@ -153,7 +161,9 @@ export default function TickerSearch({ onSelect, placeholder, defaultValue, auto
       {/* Dropdown */}
       {open && results.length > 0 && (
         <div style={{
-          position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0,
+          position: 'absolute', top: 'calc(100% + 4px)',
+          ...(layout.anchor === 'right' ? { right: 0, left: 'auto' } : { left: 0, right: 'auto' }),
+          minWidth: `max(100%, ${layout.minWidth}px)`,
           background: lt ? '#ffffff' : '#13181f',
           border: lt ? '1px solid #e5e7eb' : '1px solid rgba(255,255,255,0.1)',
           borderRadius: 'var(--radius-md)',
@@ -212,7 +222,7 @@ export default function TickerSearch({ onSelect, placeholder, defaultValue, auto
                 {r.exchange && (
                   <div style={{
                     fontSize: '9px',
-                    color: lt ? '#9ca3af' : 'rgba(255,255,255,0.25)',
+                    color: 'var(--text-faint)', // was 25% white on dark and #9ca3af on white (under 3:1)
                     flexShrink: 0, minWidth: '30px', textAlign: 'right',
                   }}>
                     {r.exchange}

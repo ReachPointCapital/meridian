@@ -22,6 +22,7 @@ import Home from './pages/Home';
 import Models from './pages/Models';
 import Disclaimer from './pages/Disclaimer';
 import NotFound from './pages/NotFound';
+import { CLIENT_ONLY_TITLES } from './seo/RouteMeta';
 import DisclaimerModal from './components/DisclaimerModal';
 import { Analytics } from '@vercel/analytics/react';
 
@@ -226,21 +227,25 @@ function ShortcutsModal({ onClose }) {
     { key: '?', desc: 'Show this help' },
   ];
 
+  // Move focus into the dialog when it opens, so keyboard and screen-reader users land in it.
+  const closeRef = useRef(null);
+  useEffect(() => { if (closeRef.current) closeRef.current.focus(); }, []);
+
   return (
     <div style={{
       position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.6)',
       display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000,
     }} onClick={onClose}>
-      <div style={{
+      <div role="dialog" aria-modal="true" aria-labelledby="shortcuts-title" style={{
         backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border-color)',
         borderRadius: 'var(--radius-lg)', padding: '24px', width: '360px', maxWidth: '90vw',
         boxShadow: '0 12px 40px rgba(0,0,0,0.5)',
       }} onClick={e => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-          <h3 style={{ margin: 0, color: 'var(--gold)', fontSize: '14px', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase' }}>
+          <h3 id="shortcuts-title" style={{ margin: 0, color: 'var(--gold)', fontSize: '14px', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase' }}>
             Keyboard Shortcuts
           </h3>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+          <button ref={closeRef} onClick={onClose} aria-label="Close keyboard shortcuts" style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer' }}>
             <X size={18} />
           </button>
         </div>
@@ -305,11 +310,9 @@ function AppContent() {
   const { activeSymbol, quote: ctxQuote } = useApp();
   useEffect(() => {
     // Titles for the public pages come from <RouteMeta> (src/seo/routes.json), so search results see the descriptive
-    // ones. This effect only covers the two personal pages, plus the live price in the Analysis tab title.
-    const personalTitles = { Watchlist: 'Meridian | Watchlist', Portfolio: 'Meridian | Portfolio' };
-    if (personalTitles[activeTab]) {
-      document.title = personalTitles[activeTab];
-    } else if (activeTab === 'Analysis' && activeSymbol && ctxQuote?.price) {
+    // ones, and <ClientOnlyTitle> the sign-in, account, watchlist and portfolio ones. This effect only adds the live
+    // price to the Analysis tab title.
+    if (activeTab === 'Analysis' && activeSymbol && ctxQuote?.price) {
       document.title = `${activeSymbol} $${Number(ctxQuote.price).toFixed(2)} | Meridian | Analysis`;
     }
   }, [activeTab, activeSymbol, ctxQuote]);
@@ -416,7 +419,7 @@ function AppContent() {
             </span>
           </div>
           <div style={{ width: '100%', textAlign: 'center', marginTop: '8px' }}>
-            <span style={{ color: 'var(--text-tertiary)', fontSize: '10px', opacity: 0.7 }}>
+            <span style={{ color: 'var(--text-tertiary)', fontSize: '10px' }}>
               Meridian is a product of Reach Point Research, a division of{' '}
               <a href="https://reachpointcapital.com" target="_blank" rel="noreferrer" style={{ color: 'var(--text-tertiary)', textDecoration: 'none', borderBottom: '1px solid transparent', transition: 'border-color 0.15s' }}
                 onMouseEnter={e => e.target.style.borderColor = 'var(--text-tertiary)'}
@@ -469,6 +472,18 @@ function NotFoundWithLayout() {
   );
 }
 
+// The client-only pages (/login, /signup, /account, /watchlist, /portfolio) are not covered by <RouteMeta>, which would
+// leave them with whatever title the previous page set. Each gets its own, the same one its static shell carries
+// (src/seo/routes.json, clientOnlyTitles). Sits above <Routes> because /login, /signup and /account render outside AppContent.
+function ClientOnlyTitle() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const title = CLIENT_ONLY_TITLES[pathname];
+    if (title) document.title = title;
+  }, [pathname]);
+  return null;
+}
+
 // Known tab addresses render the app; any other address gets the 404 page (Vercel answers those with a real 404 too).
 function CatchAll() {
   const { pathname } = useLocation();
@@ -484,6 +499,7 @@ export default function App() {
             <AppProvider>
               <ProProvider>
               <DisclaimerModal />
+              <ClientOnlyTitle />
               <Routes>
                 <Route path="/" element={<HomeWithLayout />} />
                 <Route path="/login" element={<Login />} />

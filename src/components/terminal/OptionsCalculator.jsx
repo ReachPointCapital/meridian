@@ -5,6 +5,7 @@ import {
 import { useOptions } from '../../hooks/useOptions';
 import { calculateOption } from '../../utils/blackScholes';
 import { api } from '../../services/api';
+import { riskFreeFromYields } from '../../utils/optionsInputs';
 import RouteMeta from '../../seo/RouteMeta';
 
 function InfoTooltip({ text }) {
@@ -256,8 +257,17 @@ function PLGrid({ result }) {
 }
 
 export default function OptionsCalculator() {
-  const { inputs, setField, calculate, result } = useOptions();
+  const { inputs, setField, setDefaultRiskFree, calculate, result, error } = useOptions();
   const [loadingPrice, setLoadingPrice] = useState(false);
+
+  // Default the risk-free rate to today's 3-month Treasury yield (unless the user has typed their own).
+  useEffect(() => {
+    let alive = true;
+    api.yields()
+      .then(y => { if (alive) setDefaultRiskFree(riskFreeFromYields(y)); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [setDefaultRiskFree]);
 
   const fetchPrice = async () => {
     if (!inputs.symbol) return;
@@ -308,7 +318,7 @@ export default function OptionsCalculator() {
         </p>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '300px 1fr', gap: '16px', alignItems: 'start' }}>
+      <div className="options-grid" style={{ display: 'grid', gridTemplateColumns: '300px 1fr', gap: '16px', alignItems: 'start' }}>
         {/* Input Panel */}
         <div style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)', padding: '16px', boxShadow: 'var(--card-shadow)' }}>
           <h3 style={{ color: 'var(--gold)', fontSize: '11px', letterSpacing: '0.12em', textTransform: 'uppercase', margin: '0 0 16px' }}>
@@ -407,6 +417,7 @@ export default function OptionsCalculator() {
             </label>
             <input
               type="range"
+              aria-label="Implied volatility, percent (slider)"
               min="1"
               max="200"
               step="0.5"
@@ -418,6 +429,7 @@ export default function OptionsCalculator() {
               <span style={{ color: 'var(--text-tertiary)', fontSize: '10px' }}>1%</span>
               <input
                 type="number"
+                aria-label="Implied volatility, percent"
                 value={inputs.impliedVol}
                 onChange={e => setField('impliedVol', e.target.value)}
                 style={{ backgroundColor: 'transparent', border: 'none', color: 'var(--gold)', fontSize: '12px', width: '50px', textAlign: 'center', outline: 'none', fontFamily: 'monospace' }}
@@ -428,7 +440,7 @@ export default function OptionsCalculator() {
             </div>
           </div>
 
-          <InputField label="Risk-Free Rate" tooltip="Annualized risk-free interest rate, typically the 10-year Treasury yield" value={inputs.riskFreeRate} onChange={v => setField('riskFreeRate', v)} type="number" step="0.01" suffix="%" />
+          <InputField label="Risk-Free Rate" tooltip="Annualized risk-free interest rate. Starts at the current 3-month Treasury yield; type your own to override it." value={inputs.riskFreeRate} onChange={v => setField('riskFreeRate', v)} type="number" step="0.01" suffix="%" />
 
           <div style={{ marginBottom: '16px' }}>
             <label style={{ display: 'block', color: 'var(--text-secondary)', fontSize: '10px', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: '8px' }}>
@@ -459,7 +471,7 @@ export default function OptionsCalculator() {
           </div>
 
           <button
-            onClick={calculate}
+            onClick={() => calculate()}
             style={{
               width: '100%',
               backgroundColor: 'var(--gold)',
@@ -479,6 +491,9 @@ export default function OptionsCalculator() {
           >
             Calculate
           </button>
+          {error && (
+            <p role="alert" style={{ color: 'var(--red)', fontSize: '12px', margin: '10px 0 0' }}>{error}</p>
+          )}
         </div>
 
         {/* Results Panel */}
@@ -546,11 +561,11 @@ export default function OptionsCalculator() {
                   const g = inputs.optionType === 'call' ? result.call : result.put;
                   return (
                     <>
-                      <GreekRow label="Delta (\u0394)" value={g.delta.toFixed(4)} description="Price change per $1 move in the underlying stock. Calls: 0 to 1, Puts: -1 to 0." />
-                      <GreekRow label="Gamma (\u0393)" value={g.gamma.toFixed(4)} description="Rate of change in Delta per $1 move. Highest for at-the-money options near expiry." />
-                      <GreekRow label="Theta (\u0398)" value={`${g.theta.toFixed(4)}/day`} description="Daily time decay. The amount the option loses per day, all else equal. Always negative for long options." />
-                      <GreekRow label="Vega (\u03BD)" value={g.vega.toFixed(4)} description="Price change per 1% increase in implied volatility. Highest for at-the-money, long-dated options." />
-                      <GreekRow label="Rho (\u03C1)" value={g.rho.toFixed(4)} description="Price change per 1% increase in interest rates. Small effect for short-dated options." />
+                      <GreekRow label={'Delta (\u0394)'} value={g.delta.toFixed(4)} description="Price change per $1 move in the underlying stock. Calls: 0 to 1, Puts: -1 to 0." />
+                      <GreekRow label={'Gamma (\u0393)'} value={g.gamma.toFixed(4)} description="Rate of change in Delta per $1 move. Highest for at-the-money options near expiry." />
+                      <GreekRow label={'Theta (\u0398)'} value={`${g.theta.toFixed(4)}/day`} description="Daily time decay. The amount the option loses per day, all else equal. Always negative for long options." />
+                      <GreekRow label={'Vega (\u03BD)'} value={g.vega.toFixed(4)} description="Price change per 1% increase in implied volatility. Highest for at-the-money, long-dated options." />
+                      <GreekRow label={'Rho (\u03C1)'} value={g.rho.toFixed(4)} description="Price change per 1% increase in interest rates. Small effect for short-dated options." />
                     </>
                   );
                 })()}
@@ -562,6 +577,13 @@ export default function OptionsCalculator() {
 
       <PayoffDiagram result={result} optionType={inputs.optionType} />
       <PLGrid result={result} />
+
+      <style>{`
+        /* Inputs beside results on a desktop; stacked on a phone (the 300px input column left no room for results). */
+        @media (max-width: 800px) {
+          .options-grid { grid-template-columns: minmax(0, 1fr) !important; }
+        }
+      `}</style>
     </div>
   );
 }

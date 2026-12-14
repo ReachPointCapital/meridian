@@ -11,14 +11,14 @@ const sectionHeaderStyle = {
 };
 
 const bodyStyle = {
-  color: 'rgba(255,255,255,0.7)',
+  color: 'var(--text-label)',
   fontSize: '13px',
   lineHeight: '1.8',
   marginBottom: '0',
 };
 
 const sectionStyle = {
-  borderBottom: '1px solid rgba(255,255,255,0.05)',
+  borderBottom: '1px solid var(--row-border)',
   marginBottom: '32px',
   paddingBottom: '32px',
 };
@@ -58,7 +58,7 @@ export default function Disclaimer() {
           <div style={{
             display: 'inline-block',
             background: 'var(--gold)',
-            color: '#000000',
+            color: 'var(--bg-primary)', // the theme test guards this pair at 4.5:1 in both themes (black was 3.4:1 on the light gold)
             fontSize: '11px',
             fontWeight: '800',
             padding: '3px 8px',
@@ -70,7 +70,7 @@ export default function Disclaimer() {
           <h1 style={{
             fontSize: '24px',
             fontWeight: 700,
-            color: '#ffffff',
+            color: 'var(--text-strong)',
             marginTop: '12px',
             marginBottom: '4px',
           }}>
@@ -78,7 +78,7 @@ export default function Disclaimer() {
           </h1>
           <p style={{
             fontSize: '13px',
-            color: 'rgba(255,255,255,0.3)',
+            color: 'var(--text-faint)', // was a fixed translucent white: 2.6:1 on dark and invisible on the light theme
             margin: '4px 0 0',
           }}>
             Last updated: March 2026 · Reach Point Research, a division of Reach Point Capital LLC
@@ -187,7 +187,7 @@ export default function Disclaimer() {
 
         {/* Footer */}
         <p style={{
-          color: 'rgba(255,255,255,0.55)',
+          color: 'var(--text-muted)',
           fontSize: '11px',
           textAlign: 'center',
           marginTop: '64px',

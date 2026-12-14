@@ -5,27 +5,15 @@ import {
 } from 'recharts';
 import { getPriceHistory } from '../../services/polygon';
 import { formatPrice } from '../../utils/formatters';
+import { prepareBars, formatChartTick, formatChartTooltipTime } from '../../utils/chartBars';
 
 const TIMEFRAMES = ['1D', '1W', '1M', '3M', '1Y', '5Y'];
 const COMPARE_COLORS = ['#8B5CF6', '#06B6D4', '#F59E0B', '#EC4899'];
-
-function formatXAxis(tick, timeframe) {
-  if (!tick) return '';
-  const d = new Date(tick);
-  if (['1D', '1W'].includes(timeframe)) {
-    return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
-  }
-  if (['1M', '3M'].includes(timeframe)) {
-    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  }
-  return d.toLocaleDateString('en-US', { month: 'short', year: '2-digit' });
-}
 
 function CustomTooltip({ active, payload, label, timeframe }) {
   if (!active || !payload || !payload.length) return null;
   const d = payload[0]?.payload;
   if (!d) return null;
-  const dt = new Date(label || d.t);
   return (
     <div style={{
       backgroundColor: 'var(--bg-secondary)',
@@ -36,9 +24,7 @@ function CustomTooltip({ active, payload, label, timeframe }) {
       boxShadow: '0 4px 16px rgba(0,0,0,0.5)',
     }}>
       <div style={{ color: 'var(--text-secondary)', marginBottom: '6px' }}>
-        {['1D', '1W'].includes(timeframe)
-          ? dt.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-          : dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+        {formatChartTooltipTime(label || d.t, timeframe)}
       </div>
       {d.o != null && <div style={{ color: 'var(--text-primary)' }}>O: <span style={{ color: 'var(--gold)', fontFamily: 'monospace' }}>{formatPrice(d.o)}</span></div>}
       {d.h != null && <div style={{ color: 'var(--text-primary)' }}>H: <span style={{ color: 'var(--green)', fontFamily: 'monospace' }}>{formatPrice(d.h)}</span></div>}
@@ -113,25 +99,9 @@ export default function PriceChart({ symbol }) {
     setError(null);
     try {
       const raw = await getPriceHistory(symbol, timeframe);
-      // Deduplicate by date — keep last entry per calendar day for clean candlesticks
-      const byDate = new Map();
-      raw.forEach(bar => {
-        const dateKey = new Date(bar.t).toISOString().split('T')[0];
-        byDate.set(dateKey, bar);
-      });
-      const deduped = Array.from(byDate.values()).sort((a, b) => a.t - b.t);
-      const mapped = deduped.map(bar => ({
-        t: bar.t,
-        o: bar.o,
-        h: bar.h,
-        l: bar.l,
-        c: bar.c,
-        v: bar.v,
-        candleRange: [bar.l, bar.h],
-      }));
-      setData(mapped);
+      setData(prepareBars(raw, timeframe));
     } catch (e) {
-      setError('Failed to load price data. Check Polygon API key.');
+      setError('Price data is temporarily unavailable. Please try again in a moment.');
     } finally {
       setLoading(false);
     }
@@ -146,8 +116,7 @@ export default function PriceChart({ symbol }) {
       const results = {};
       for (const sym of compareSymbols) {
         try {
-          const raw = await getPriceHistory(sym, timeframe);
-          results[sym] = raw;
+          results[sym] = prepareBars(await getPriceHistory(sym, timeframe), timeframe);
         } catch {}
       }
       setCompareData(results);
@@ -308,9 +277,9 @@ export default function PriceChart({ symbol }) {
             <CartesianGrid strokeDasharray="3 3" stroke="var(--border-color)" vertical={false} />
             <XAxis
               dataKey="t"
-              tickFormatter={tick => formatXAxis(tick, timeframe)}
+              tickFormatter={tick => formatChartTick(tick, timeframe)}
               tick={{ fill: 'var(--text-secondary)', fontSize: 10 }}
-              axisLine={false} tickLine={false} interval="preserveStartEnd"
+              axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={48}
             />
             <YAxis
               tick={{ fill: 'var(--text-secondary)', fontSize: 10 }}
@@ -344,11 +313,12 @@ export default function PriceChart({ symbol }) {
               <CartesianGrid strokeDasharray="3 3" stroke="var(--border-color)" vertical={false} />
               <XAxis
                 dataKey="t"
-                tickFormatter={tick => formatXAxis(tick, timeframe)}
+                tickFormatter={tick => formatChartTick(tick, timeframe)}
                 tick={{ fill: 'var(--text-secondary)', fontSize: 10 }}
                 axisLine={false}
                 tickLine={false}
                 interval="preserveStartEnd"
+                minTickGap={48}
               />
               <YAxis
                 yAxisId="price"

@@ -130,8 +130,21 @@ export default function Portfolio({ setActiveTab }) {
         </p>
       </div>
 
+      <style>{`
+        /* Phones: the four summary cards become two by two, and holdings stack above the allocation chart.
+           (The fixed columns made /portfolio scroll sideways: 428px of content at a 375px width.) */
+        .pf-summary > div { min-width: 0; }
+        @media (max-width: 900px) {
+          .pf-main { grid-template-columns: minmax(0, 1fr) !important; }
+        }
+        @media (max-width: 640px) {
+          .pf-summary { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+          .pf-summary > div > div:last-child { font-size: 16px !important; overflow-wrap: anywhere; }
+        }
+      `}</style>
+
       {/* Summary Bar */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px', marginBottom: '16px' }}>
+      <div className="pf-summary" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px', marginBottom: '16px' }}>
         {[
           { label: 'Portfolio Value', value: formatPrice(totalValue), color: 'var(--text-primary)' },
           { label: 'Total Cost', value: formatPrice(totalCost), color: 'var(--text-secondary)' },
@@ -145,7 +158,7 @@ export default function Portfolio({ setActiveTab }) {
         ))}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 300px', gap: '16px', marginBottom: '16px' }}>
+      <div className="pf-main" style={{ display: 'grid', gridTemplateColumns: '1fr 300px', gap: '16px', marginBottom: '16px' }}>
         {/* Holdings Table */}
         <div style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)', overflow: 'hidden', boxShadow: 'var(--card-shadow)' }}>
           <div style={{ padding: '10px 14px', borderBottom: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

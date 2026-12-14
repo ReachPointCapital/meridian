@@ -5,7 +5,7 @@
 const SYMBOL = /^[A-Za-z0-9^][A-Za-z0-9.\-=^]{0,19}$/; // AAPL, BRK-B, ^GSPC, EURUSD=X, ES=F, 000001.SS
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TYPE = /^[a-z][a-z0-9]{0,19}$/; // e.g. quote, earningshistory, m2
-const TIMEFRAMES = new Set(['1D', '1W', '1M', '3M', '1Y', '5Y']);
+const TIMEFRAMES = new Set(['1D', '1W', '1M', '3M', '1Y', '1YD', '5Y']);
 const PERIODS = new Set(['annual', 'quarterly']);
 
 const MAX_SYMBOLS = 100; // one Yahoo batch; the app does not cap watchlists or portfolios

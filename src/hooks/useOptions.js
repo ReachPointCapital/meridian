@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { calculateOption } from '../utils/blackScholes';
+import { parseOptionInputs } from '../utils/optionsInputs';
 
 export function useOptions() {
   const [inputs, setInputs] = useState({
@@ -9,13 +10,17 @@ export function useOptions() {
     daysToExpiry: '',
     expiryDate: '',
     impliedVol: '',
-    riskFreeRate: '5.25',
+    riskFreeRate: '4.25',
     optionType: 'call',
   });
   const [result, setResult] = useState(null);
+  const [error, setError] = useState(null);
   const debounceRef = useRef(null);
+  // A live default (the 3-month Treasury yield) must never overwrite a rate the user has typed.
+  const rateTouched = useRef(false);
 
   const setField = useCallback((field, value) => {
+    if (field === 'riskFreeRate') rateTouched.current = true;
     setInputs(prev => {
       const next = { ...prev, [field]: value };
 
@@ -36,18 +41,23 @@ export function useOptions() {
     });
   }, []);
 
-  const calculate = useCallback(() => {
-    const S = parseFloat(inputs.stockPrice);
-    const K = parseFloat(inputs.strikePrice);
-    const T = parseFloat(inputs.daysToExpiry) / 365;
-    const r = parseFloat(inputs.riskFreeRate) / 100;
-    const sigma = parseFloat(inputs.impliedVol) / 100;
+  // Sets the risk-free rate unless the user has already chosen one.
+  const setDefaultRiskFree = useCallback((value) => {
+    if (!rateTouched.current && value != null) setInputs(prev => ({ ...prev, riskFreeRate: String(value) }));
+  }, []);
 
-    if ([S, K, T, r, sigma].some(isNaN)) return;
-
+  // `explain` is true for the Calculate button (say what is wrong) and false for the silent auto-calculate.
+  const calculate = useCallback((explain = true) => {
+    const { values, error: problem } = parseOptionInputs(inputs);
+    if (!values) {
+      if (explain) setError(problem);
+      return;
+    }
+    setError(null);
+    const { S, K, T, r, sigma, dte } = values;
     const call = calculateOption(S, K, T, r, sigma, 'call');
     const put = calculateOption(S, K, T, r, sigma, 'put');
-    setResult({ call, put, S, K, T, r, sigma, dte: parseFloat(inputs.daysToExpiry) });
+    setResult({ call, put, S, K, T, r, sigma, dte });
   }, [inputs]);
 
   // Auto-initialize IV to 30% when stockPrice is first set and IV is empty
@@ -57,20 +67,15 @@ export function useOptions() {
     }
   }, [inputs.stockPrice, inputs.impliedVol]);
 
-  // Auto-calculate whenever all required inputs are present
+  // Auto-calculate whenever all required inputs are present and valid
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {
-      const S = parseFloat(inputs.stockPrice);
-      const K = parseFloat(inputs.strikePrice);
-      const T = parseFloat(inputs.daysToExpiry);
-      const sigma = parseFloat(inputs.impliedVol);
-      if (!isNaN(S) && !isNaN(K) && !isNaN(T) && !isNaN(sigma) && S > 0 && K > 0 && T > 0 && sigma > 0) {
-        calculate();
-      }
+      if (parseOptionInputs(inputs).values) calculate(false);
+      else setError(null);
     }, 50);
     return () => clearTimeout(debounceRef.current);
   }, [inputs.stockPrice, inputs.strikePrice, inputs.daysToExpiry, inputs.impliedVol, inputs.riskFreeRate, inputs.optionType]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { inputs, setField, calculate, result };
+  return { inputs, setField, setDefaultRiskFree, calculate, result, error };
 }

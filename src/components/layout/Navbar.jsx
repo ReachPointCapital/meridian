@@ -7,6 +7,7 @@ import { usePro } from '../../context/ProContext';
 import { useAuth } from '../../context/AuthContext';
 import TickerSearch from '../TickerSearch';
 import AuthModal from '../auth/AuthModal';
+import { navLayout } from '../../utils/navLayout';
 
 function isMarketOpen() {
   const now = new Date();
@@ -41,8 +42,9 @@ export default function Navbar({ activeTab, setActiveTab, alertCount = 0, onAler
   const [authModal, setAuthModal] = useState(null);
   const [avatarOpen, setAvatarOpen] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
-  const [isNarrow, setIsNarrow] = useState(window.innerWidth < 1100);
-  const [isPhone, setIsPhone] = useState(window.innerWidth < 720);
+  const [viewportWidth, setViewportWidth] = useState(window.innerWidth);
+  // The richest header layout that fits inside the pill at this width (see utils/navLayout.js).
+  const { isPhone, isNarrow, showSearch, wide } = navLayout(viewportWidth);
   const avatarRef = useRef(null);
   const navMenuRef = useRef(null);
 
@@ -57,10 +59,7 @@ export default function Navbar({ activeTab, setActiveTab, alertCount = 0, onAler
 
   // Responsive resize listener
   useEffect(() => {
-    const handleResize = () => {
-      setIsNarrow(window.innerWidth < 1100);
-      setIsPhone(window.innerWidth < 720);
-    };
+    const handleResize = () => setViewportWidth(window.innerWidth);
     window.addEventListener('resize', handleResize);
     handleResize();
     return () => window.removeEventListener('resize', handleResize);
@@ -134,7 +133,7 @@ export default function Navbar({ activeTab, setActiveTab, alertCount = 0, onAler
 
   return (
     <>
-    <nav style={{
+    <nav className={wide ? 'nav-wide' : undefined} style={{
       position: 'fixed',
       top: 0,
       left: 0,
@@ -225,6 +224,16 @@ export default function Navbar({ activeTab, setActiveTab, alertCount = 0, onAler
                     {tab}
                   </button>
                 ))}
+                {!isPhone && !showSearch && (
+                  /* a tablet has no room for the search box in the bar, so it lives in the menu */
+                  <div style={{ borderTop: '1px solid var(--border-color)', padding: '12px 16px' }}>
+                    <TickerSearch
+                      size="sm"
+                      placeholder="Search ticker or company..."
+                      onSelect={(sym) => { setActiveSymbol(sym); handleNavTab('Analysis'); }}
+                    />
+                  </div>
+                )}
                 {isPhone && (
                   <div style={{ borderTop: '1px solid var(--border-color)', padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
                     <TickerSearch
@@ -281,7 +290,7 @@ export default function Navbar({ activeTab, setActiveTab, alertCount = 0, onAler
             ))}
           </div>
         )}
-        {!isPhone && (
+        {!isPhone && showSearch && (
           <div style={{ width: isNarrow ? '200px' : '320px', maxWidth: '320px' }}>
             <TickerSearch
               size="sm"

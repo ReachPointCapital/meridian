@@ -8,6 +8,7 @@ import { getPriceHistory } from '../../services/polygon';
 import { useApp } from '../../context/AppContext';
 import { formatPrice, formatMarketCap, formatPercent, formatDividendYield } from '../../utils/formatters';
 import { calculateRSI, checkCrossSignal, calculateMACD, volumeTrend, pricePosition } from '../../utils/technicals';
+import { summarizeSignals, signalCountsText } from '../../utils/signalSummary';
 import { TrendingUp, TrendingDown, Minus, AlertTriangle, Copy, Check, Save, ExternalLink, Info } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { getNote, putNote } from '../../lib/identity';
@@ -187,7 +188,7 @@ function EmptyState({ onSearch }) {
                   <div style={{ color: isPos ? 'var(--green)' : 'var(--red)', fontSize: '11px', fontWeight: 600, fontFamily: 'monospace' }}>
                     {isPos ? '+' : ''}{typeof pctNum === 'number' ? pctNum.toFixed(2) : pctNum}%
                   </div>
-                  <div style={{ color: 'var(--text-dim)', fontSize: '8px', fontWeight: 700, letterSpacing: '0.06em', marginTop: '6px', textTransform: 'uppercase' }}>{t.badge}</div>
+                  <div style={{ color: 'var(--text-faint)', fontSize: '9px', fontWeight: 700, letterSpacing: '0.06em', marginTop: '6px', textTransform: 'uppercase' }}>{t.badge}</div>
                 </div>
               );
             })}
@@ -429,7 +430,7 @@ function AnalystConsensus({ analyst, quote }) {
         {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
           <span style={{ backgroundColor: consensusColor + '22', color: consensusColor, fontSize: '12px', fontWeight: 700, padding: '4px 12px', borderRadius: '4px', border: `1px solid ${consensusColor}44` }}>{consensusLabel}</span>
-          <span style={{ color: 'var(--text-tertiary)', fontSize: '11px' }}>{analyst.numberOfAnalysts || total} analysts</span>
+          <span style={{ color: 'var(--text-tertiary)', fontSize: '11px' }}>{total} ratings</span>
         </div>
         {/* Consensus bar */}
         <div style={{ display: 'flex', height: '24px', borderRadius: '4px', overflow: 'hidden', marginBottom: '8px' }}>
@@ -848,7 +849,7 @@ function RPRFairValue({ symbol, quote, setActiveTab, setActiveSymbol }) {
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <span style={{ color: 'var(--text-dim)', fontSize: '9px' }}>Auto-calculated · Updates with market data</span>
+          <span style={{ color: 'var(--text-faint)', fontSize: '9px' }}>Auto-calculated · Updates with market data</span>
           {setActiveTab && (
             <span
               onClick={() => { if (setActiveSymbol) setActiveSymbol(symbol); setActiveTab('Models'); }}
@@ -882,6 +883,7 @@ function RPRFairValue({ symbol, quote, setActiveTab, setActiveSymbol }) {
         </div>
         <input
           type="range" min={0} max={4} step={1}
+          aria-label="Valuation scenario, from bear to bull"
           value={rpbScenarioIndex}
           onChange={e => setRpbScenarioIndex(Number(e.target.value))}
           style={{ width: '100%', height: '3px', cursor: 'pointer', accentColor: RPB_SCENARIOS[rpbScenarioIndex].color }}
@@ -927,7 +929,7 @@ function RPRFairValue({ symbol, quote, setActiveTab, setActiveSymbol }) {
           ].map(c => (
             <div key={c.label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '4px 0', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
               <span style={{ color: 'var(--text-muted)', fontSize: '11px' }}>{c.label}</span>
-              <span style={{ color: 'var(--text-dim)', fontSize: '10px' }}>{c.weight}</span>
+              <span style={{ color: 'var(--text-faint)', fontSize: '10px' }}>{c.weight}</span>
               <span style={{ color: 'var(--text-strong)', fontSize: '12px', fontFamily: 'monospace' }}>
                 {c.val != null ? formatPrice(c.val) : '\u2014'}
               </span>
@@ -944,7 +946,7 @@ function RPRFairValue({ symbol, quote, setActiveTab, setActiveSymbol }) {
 
         {/* Right — Confidence + Upside */}
         <div style={{ width: '200px' }}>
-          <div style={{ color: 'var(--text-dim)', fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 600, marginBottom: '6px' }}>
+          <div style={{ color: 'var(--text-faint)', fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 600, marginBottom: '6px' }}>
             Model Confidence
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
@@ -955,7 +957,7 @@ function RPRFairValue({ symbol, quote, setActiveTab, setActiveSymbol }) {
           </div>
           <div style={{ color: 'var(--text-faint)', fontSize: '10px', marginBottom: '16px' }}>{confStyle.label}</div>
 
-          <div style={{ color: 'var(--text-dim)', fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 600, marginBottom: '4px' }}>
+          <div style={{ color: 'var(--text-faint)', fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 600, marginBottom: '4px' }}>
             Upside to Fair Value
           </div>
           <div style={{
@@ -968,7 +970,7 @@ function RPRFairValue({ symbol, quote, setActiveTab, setActiveSymbol }) {
       </div>
 
       {/* Disclaimer */}
-      <div style={{ color: 'var(--text-dim)', fontSize: '9px', marginTop: '12px', lineHeight: 1.4 }}>
+      <div style={{ color: 'var(--text-faint)', fontSize: '9px', marginTop: '12px', lineHeight: 1.4 }}>
         RPR Fair Value is a quantitative estimate based on historical financials and consensus data.
         Not investment advice. Past performance does not guarantee future results. · Reach Point Research
       </div>
@@ -978,25 +980,13 @@ function RPRFairValue({ symbol, quote, setActiveTab, setActiveSymbol }) {
 
 // ── Overall Signal ──
 function OverallSignal({ technicals, valuation }) {
-  const signals = [];
-  if (technicals.rsi.label === 'Oversold') signals.push({ type: 'bullish', label: 'RSI Oversold' });
-  if (technicals.rsi.label === 'Overbought') signals.push({ type: 'bearish', label: 'RSI Overbought' });
-  if (technicals.cross.signal === 'Golden Cross') signals.push({ type: 'bullish', label: 'Golden Cross' });
-  if (technicals.cross.signal === 'Death Cross') signals.push({ type: 'bearish', label: 'Death Cross' });
-  if (technicals.macd.label === 'Bullish') signals.push({ type: 'bullish', label: 'MACD Bullish' });
-  if (technicals.macd.label === 'Bearish') signals.push({ type: 'bearish', label: 'MACD Bearish' });
-  if (technicals.volume.label === 'Above Average') signals.push({ type: 'bullish', label: 'Volume Above Avg' });
-  if (technicals.volume.label === 'Below Average') signals.push({ type: 'bearish', label: 'Volume Below Avg' });
-  if (valuation >= 3.5) signals.push({ type: 'bullish', label: 'Undervalued' });
-  else if (valuation <= 2) signals.push({ type: 'bearish', label: 'Overvalued' });
+  // The rules and the counts live in utils/signalSummary.js (tested).
+  const summary = summarizeSignals(technicals, valuation);
+  const { signals, overall } = summary;
 
-  const bullish = signals.filter(s => s.type === 'bullish').length;
-  const bearish = signals.filter(s => s.type === 'bearish').length;
-  const total = signals.length;
-
-  let overall = 'NEUTRAL', overallColor = 'var(--gold)', OverallIcon = Minus;
-  if (bullish > bearish && bullish >= 3) { overall = 'BULLISH'; overallColor = 'var(--green)'; OverallIcon = TrendingUp; }
-  else if (bearish > bullish && bearish >= 3) { overall = 'BEARISH'; overallColor = 'var(--red)'; OverallIcon = TrendingDown; }
+  let overallColor = 'var(--gold)', OverallIcon = Minus;
+  if (overall === 'BULLISH') { overallColor = 'var(--green)'; OverallIcon = TrendingUp; }
+  else if (overall === 'BEARISH') { overallColor = 'var(--red)'; OverallIcon = TrendingDown; }
 
   const bgGradient = overall === 'BULLISH'
     ? 'linear-gradient(135deg, rgba(46,230,166,0.08) 0%, rgba(10,14,26,0) 100%)'
@@ -1012,7 +1002,7 @@ function OverallSignal({ technicals, valuation }) {
           <div>
             <div style={{ fontSize: '32px', fontWeight: 700, color: overallColor, letterSpacing: '0.08em', lineHeight: 1 }}>{overall}</div>
             <div style={{ color: 'var(--text-tertiary)', fontSize: '12px', marginTop: '4px' }}>
-              {bullish}/{total} bullish · {bearish}/{total} bearish
+              {signalCountsText(summary)}
             </div>
           </div>
         </div>
@@ -1613,7 +1603,7 @@ function KeyStatsGrid({ quote, analyst }) {
   if (!quote) return null;
 
   const getColor = (value) => {
-    if (value === '\u2014' || value == null) return 'var(--text-dim)';
+    if (value === '\u2014' || value == null) return 'var(--text-faint)';
     if (typeof value === 'string' && value.includes('%')) {
       const num = parseFloat(value);
       if (!isNaN(num)) return num < 0 ? 'var(--accent-red)' : 'var(--accent-green)';
@@ -1653,7 +1643,7 @@ function KeyStatsGrid({ quote, analyst }) {
       { label: 'Earnings Growth', value: analyst?.earningsGrowth != null ? `${(analyst.earningsGrowth * 100).toFixed(1)}%` : '\u2014', tip: 'Year-over-year earnings growth rate' },
       { label: 'Target Mean', value: analyst?.targetMeanPrice ? formatPrice(analyst.targetMeanPrice) : '\u2014', tip: 'Average analyst price target' },
       { label: 'Short Ratio', value: fmt(analyst?.shortRatio), tip: 'Days to cover short positions based on average volume' },
-      { label: 'Analysts', value: analyst?.numberOfAnalysts || '\u2014', tip: 'Number of analysts covering this stock' },
+      { label: 'Target Analysts', value: analyst?.numberOfAnalysts || '\u2014', tip: 'Analysts behind the mean price target. The Analyst Consensus card counts ratings (strong buy to strong sell), which can be a different number.' },
     ],
   ];
 
@@ -1733,7 +1723,9 @@ export default function AnalysisTab({ setActiveTab }) {
     try {
       const [analysis, priceData] = await Promise.all([
         api.analysis(analysisSymbol).catch(() => null),
-        getPriceHistory(analysisSymbol, '1Y').catch(() => []),
+        // Daily bars: RSI (14), MACD, the 10/50-day volume trend and the 50/200-day averages are daily measures
+        // (the 1Y chart is weekly, so the 50/200 average never had the 200 closes it needs).
+        getPriceHistory(analysisSymbol, '1YD').catch(() => []),
       ]);
       setAnalysisData(analysis);
 
