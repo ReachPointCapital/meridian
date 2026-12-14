@@ -30,7 +30,12 @@ export function formatChartTick(tick, timeframe) {
   if (!tick) return '';
   const d = new Date(tick);
   if (isIntraday(timeframe)) {
-    return d.toLocaleTimeString('en-US', { timeZone: MARKET_TZ, hour: '2-digit', minute: '2-digit', hour12: false });
+    const time = d.toLocaleTimeString('en-US', { timeZone: MARKET_TZ, hour: '2-digit', minute: '2-digit', hour12: false });
+    // A week of hourly bars repeats the same clock times every day, so 1W labels also name the weekday.
+    if (timeframe === '1W') {
+      return `${d.toLocaleDateString('en-US', { timeZone: MARKET_TZ, weekday: 'short' })} ${time}`;
+    }
+    return time;
   }
   if (['1M', '3M'].includes(timeframe)) {
     return d.toLocaleDateString('en-US', { timeZone: MARKET_TZ, month: 'short', day: 'numeric' });

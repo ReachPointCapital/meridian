@@ -43,7 +43,15 @@ test('only 1D and 1W are intraday', () => {
 test('intraday axis labels are New York market time, whatever time zone the viewer is in', () => {
   // The suite runs with TZ=America/Los_Angeles, so a local-time label would read 06:30.
   expect(formatChartTick(Date.parse('2026-12-11T14:30:00Z'), '1D')).toBe('09:30');
-  expect(formatChartTick(Date.parse('2026-12-11T21:00:00Z'), '1W')).toBe('16:00');
+  expect(formatChartTick(Date.parse('2026-12-11T21:00:00Z'), '1W')).toBe('Fri 16:00');
+});
+
+test('a week of hourly bars repeats the same clock times every day, so the 1W axis names the weekday', () => {
+  const mon = formatChartTick(Date.parse('2026-12-07T15:30:00Z'), '1W');
+  const tue = formatChartTick(Date.parse('2026-12-08T15:30:00Z'), '1W');
+  expect(mon).toBe('Mon 10:30');
+  expect(tue).toBe('Tue 10:30');
+  expect(mon).not.toBe(tue);
 });
 
 test('longer timeframes label by date', () => {
