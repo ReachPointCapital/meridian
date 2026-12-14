@@ -87,12 +87,18 @@ test('structured data: the home page is the WebApplication, other pages are WebP
   }
 });
 
-test('the app shell for client-only pages is noindex and names no canonical', () => {
-  const html = read('app.html');
-  assert.ok(html.includes('<meta name="robots" content="noindex, follow"/>'));
-  assert.equal(count(html, /<link rel="canonical"/g), 0);
-  assert.ok(html.includes('<div id="root"></div>'), 'no static text, the app renders everything');
-  assert.ok(html.includes('/static/js/main.abc.js'));
+// A rewrite of these addresses to one shared app.html did not take effect on Vercel: /login and the rest answered with the
+// 404 page and a 404 status. So each client-only page is its own file, served 200 through cleanUrls like every other page.
+test('every client-only page is its own noindex app shell with no canonical, and is not the 404 page', () => {
+  assert.ok(data.clientOnly.length >= 6);
+  for (const p of data.clientOnly) {
+    const html = read(`${p.slice(1)}.html`);
+    assert.ok(html.includes('<meta name="robots" content="noindex, follow"/>'), `${p} is noindex`);
+    assert.equal(count(html, /<link rel="canonical"/g), 0, `${p} names no canonical`);
+    assert.ok(html.includes('<div id="root"></div>'), `${p}: no static text, the app renders everything`);
+    assert.ok(html.includes('/static/js/main.abc.js'), `${p} loads the app`);
+    assert.ok(!html.includes('Page not found'), `${p} is not the 404 page`);
+  }
 });
 
 test('404.html is noindex with its own message', () => {
@@ -122,10 +128,9 @@ test('vercel.json and the app agree on which paths are pages, client-only pages 
   const vercel = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8'));
   assert.equal(vercel.cleanUrls, true, 'clean URLs serve models.html at /models');
   assert.equal(vercel.trailingSlash, false);
-  const shell = vercel.rewrites.find((r) => r.destination === '/app.html');
-  assert.ok(shell, 'client-only pages are rewritten to the app shell');
-  const listed = shell.source.match(/\(([^)]+)\)/)[1].split('|').map((p) => `/${p}`).sort();
-  assert.deepEqual(listed, [...data.clientOnly].sort());
+  // Client-only pages are files (see above), never a rewrite to a shared shell, which Vercel answered with a 404.
+  assert.ok(!vercel.rewrites.some((r) => /\.html$/.test(r.destination)), 'no rewrite to an .html shell');
+  for (const p of data.clientOnly) assert.ok(out.written.includes(`${p.slice(1)}.html`), `${p} is written as its own file`);
   assert.ok(!vercel.rewrites.some((r) => r.destination === '/index.html'), 'no catch-all: unknown addresses must 404');
   assert.ok(vercel.rewrites.some((r) => r.source.startsWith('/api/')), 'the API rewrite stays');
   // every path the app routes by tab is either a prerendered page or a client-only page

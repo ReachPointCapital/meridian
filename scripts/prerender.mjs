@@ -7,7 +7,7 @@
 //
 //   build/index.html        the home page                                    (indexable)
 //   build/<page>.html       one per indexable route in src/seo/routes.json   (served at /<page> via Vercel cleanUrls)
-//   build/app.html          the shell for client-only pages (/login, /watchlist, ...)   (noindex)
+//   build/<page>.html       one app shell per client-only page (/login, /watchlist, ...) (noindex)
 //   build/404.html          served with a real 404 status for any other address         (noindex)
 //   build/sitemap.xml       generated from the same route list
 //
@@ -135,7 +135,7 @@ export async function prerender({
   buildDir = path.join(ROOT, 'build'),
   routesPath = path.join(ROOT, 'src', 'seo', 'routes.json'),
 } = {}) {
-  const { site, routes } = JSON.parse(await fs.readFile(routesPath, 'utf8'));
+  const { site, routes, clientOnly = [] } = JSON.parse(await fs.readFile(routesPath, 'utf8'));
   const template = await fs.readFile(path.join(buildDir, 'index.html'), 'utf8');
   if (!template.includes('<div id="root"></div>') || !template.includes('</head>')) {
     throw new Error('build/index.html does not have the expected shape (<div id="root"></div> and </head>); the prerender step needs updating.');
@@ -158,9 +158,14 @@ export async function prerender({
     written.push(file);
   }
 
-  // Shell for the app's client-only pages (login, account, watchlist...): same app, but never indexed.
-  await write('app.html', render(template, { title: home.title, description: home.description, robots: 'noindex, follow' }));
-  written.push('app.html');
+  // The app's client-only pages (login, account, watchlist...): the same app, never indexed. Each one is its own file, served
+  // 200 through cleanUrls like every other page. (A Vercel rewrite of these addresses to one shared app.html did not take
+  // effect: they answered with the 404 page and a 404 status.)
+  for (const clientPath of clientOnly) {
+    const file = `${clientPath.slice(1)}.html`;
+    await write(file, render(template, { title: home.title, description: home.description, robots: 'noindex, follow' }));
+    written.push(file);
+  }
 
   // Shown with a real 404 status by Vercel for any address that is not a page. NotFound.js renders the same message.
   await write('404.html', render(template, {
