@@ -21,6 +21,8 @@ function getDateRange(timeframe, now = new Date()) {
     case '1M': return { from: monthsBack(now, 1), to, multiplier: 1, timespan: 'day' };
     case '3M': return { from: monthsBack(now, 3), to, multiplier: 1, timespan: 'day' };
     case '1Y': return { from: yearsBack(now, 1), to, multiplier: 1, timespan: 'week' };
+    // One year of daily bars, for the Analysis page's indicators (the 1Y chart is weekly, too coarse for them).
+    case '1YD': return { from: yearsBack(now, 1), to, multiplier: 1, timespan: 'day' };
     case '5Y': return { from: yearsBack(now, 5), to, multiplier: 1, timespan: 'week' };
     default: return { from: to, to, multiplier: 1, timespan: 'day' };
   }
@@ -33,6 +35,7 @@ function timeframeToYahooParams(timeframe, now = new Date()) {
     case '1M': return { period1: monthsBack(now, 1), interval: '1d' };
     case '3M': return { period1: monthsBack(now, 3), interval: '1d' };
     case '1Y': return { period1: yearsBack(now, 1), interval: '1wk' };
+    case '1YD': return { period1: yearsBack(now, 1), interval: '1d' };
     case '5Y': return { period1: yearsBack(now, 5), interval: '1wk' };
     default: return { period1: isoDay(now), interval: '1d' };
   }

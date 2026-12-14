@@ -69,6 +69,7 @@ test('normalizeQuery accepts the values the frontend sends', () => {
   const r = normalizeQuery({ type: 'earnings', from: '2026-10-16', to: '2026-10-30' });
   assert.equal(r.ok, true);
   assert.equal(normalizeQuery({ symbol: 'AAPL', timeframe: '1D' }).ok, true);
+  assert.equal(normalizeQuery({ symbol: 'AAPL', timeframe: '1YD' }).ok, true, '1YD (a year of daily bars) is a timeframe');
   assert.equal(normalizeQuery({ symbol: 'AAPL', type: 'income', period: 'quarterly' }).ok, true);
 });
 

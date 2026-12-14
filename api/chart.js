@@ -5,7 +5,7 @@ const { withApi, redactUrl } = require('./_api');
 const { getDateRange, timeframeToYahooParams, lastSession } = require('./_chartRange');
 
 // How long a chart stays fresh: intraday moves in minutes, a five-year weekly chart barely moves in an hour.
-const CHART_TTL = { '1D': 60, '1W': 300, '1M': 900, '3M': 900, '1Y': 3600, '5Y': 3600 };
+const CHART_TTL = { '1D': 60, '1W': 300, '1M': 900, '3M': 900, '1Y': 3600, '1YD': 900, '5Y': 3600 };
 const ttlFor = (timeframe) => CHART_TTL[timeframe] || CHART_TTL['1M'];
 
 const NOT_FOUND = /not found|no data found|delisted/i;

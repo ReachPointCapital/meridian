@@ -66,6 +66,16 @@ test('when Polygon has nothing, Yahoo\'s last session is served', async (t) => {
   assert.deepEqual(res.body.map((b) => b.c), [3, 4]);
 });
 
+test('1YD asks Polygon for daily bars over a year and returns all of them, not one session', async (t) => {
+  polygon(t, [...THURSDAY, ...FRIDAY]);
+  const res = fakeRes();
+  await chart(req({ symbol: 'AAPL', timeframe: '1YD' }), res);
+  const url = globalThis.fetch.mock.calls[0].arguments[0];
+  assert.match(url, /range\/1\/day\/2025-12-13\/2026-12-13/);
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body.map((b) => b.c), [1, 2, 3, 4]);
+});
+
 test('when neither source has any bars it is still an error', async (t) => {
   polygon(t, []);
   const res = fakeRes();

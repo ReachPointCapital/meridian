@@ -39,6 +39,18 @@ test('the other timeframes are unchanged', () => {
   assert.deepEqual(timeframeToYahooParams('1M', now), { period1: '2026-11-14', interval: '1d' });
 });
 
+// The 1Y chart is weekly (52 bars), but the Analysis page's RSI (14), MACD (12, 26, 9), 10-day vs 50-day volume and
+// 50/200-day averages are daily measures that need about 200 closes. Fed weekly bars they were computed on the wrong
+// scale and the 50/200 average never appeared. "1YD" is one year of daily bars for them.
+test('1YD is one year of daily bars, from both sources', () => {
+  const now = new Date('2026-12-14T15:00:00Z');
+  assert.deepEqual(getDateRange('1YD', now), { from: '2025-12-14', to: '2026-12-14', multiplier: 1, timespan: 'day' });
+  assert.deepEqual(timeframeToYahooParams('1YD', now), { period1: '2025-12-14', interval: '1d' });
+  // and the weekly 1Y chart is untouched
+  assert.deepEqual(getDateRange('1Y', now), { from: '2025-12-14', to: '2026-12-14', multiplier: 1, timespan: 'week' });
+  assert.deepEqual(timeframeToYahooParams('1Y', now), { period1: '2025-12-14', interval: '1wk' });
+});
+
 test('lastSession keeps only the most recent New York trading day', () => {
   const bars = [
     bar('2026-12-10T15:00:00Z', 1), // Thu 10:00 ET
