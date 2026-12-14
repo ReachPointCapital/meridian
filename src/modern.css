@@ -237,6 +237,8 @@ html[data-look="modern"][data-tier] nav[style*="position: fixed"] {
   backdrop-filter: blur(20px) saturate(165%) !important;
   box-shadow: var(--nav-shadow);
 }
+/* the full tab bar (>= ~1870px viewports) needs a wider pill; the width matches NAV.widePillCap in utils/navLayout.js */
+html[data-look="modern"][data-tier] nav.nav-wide[style*="position: fixed"] { width: min(1880px, calc(100% - 24px)); }
 html[data-look="modern"][data-tier] nav[style*="position: fixed"] button[style*="var(--radius-sm)"] { border-radius: 999px !important; }
 
 /* typography: a clearer hierarchy */
