@@ -194,17 +194,25 @@ async function yahooEarnings(symbol) {
   })) || [];
 }
 
-async function yahooScreener(scrId, count = 20) {
+// One row of a Yahoo screener result in the shape the movers screens read. marketCap and pe (trailing) feed the
+// screener's filters; a company with no earnings has no P/E, which is null here rather than a misleading 0.
+function mapScreenerQuote(q) {
+  return {
+    symbol: q.symbol,
+    name: q.longName || q.shortName || q.symbol,
+    price: q.regularMarketPrice,
+    change: q.regularMarketChange,
+    changesPercentage: q.regularMarketChangePercent,
+    volume: q.regularMarketVolume,
+    marketCap: q.marketCap ?? null,
+    pe: q.trailingPE ?? null,
+  };
+}
+
+async function yahooScreener(scrId, count = 50) {
   try {
     const result = await yahooFinance.screener({ scrIds: scrId, count });
-    return (result.quotes || []).map(q => ({
-      symbol: q.symbol,
-      name: q.longName || q.shortName || q.symbol,
-      price: q.regularMarketPrice,
-      change: q.regularMarketChange,
-      changesPercentage: q.regularMarketChangePercent,
-      volume: q.regularMarketVolume,
-    }));
+    return (result.quotes || []).map(mapScreenerQuote);
   } catch (e) { console.warn(`[yahoo] screener ${scrId} failed:`, e.message); return []; }
 }
 
@@ -290,5 +298,5 @@ module.exports = {
   mapQuote, quotesInOrder, getQuotes, getQuoteMap,
   yahooQuote, yahooProfile, yahooChart, yahooFinancials,
   yahooNews, yahooGeneralNews, yahooQuotes, yahooAnalyst, yahooEarnings,
-  yahooScreener, yahooSectors, yahooYields, yahooCrypto, yahooMacro, yahooFullAnalysis
+  yahooScreener, mapScreenerQuote, yahooSectors, yahooYields, yahooCrypto, yahooMacro, yahooFullAnalysis
 };

@@ -3,6 +3,7 @@ import RouteMeta from '../../seo/RouteMeta';
 import { Filter, ChevronLeft, ChevronRight } from 'lucide-react';
 import { api } from '../../services/api';
 import { formatPrice, formatPercent, formatMarketCap, formatVolume } from '../../utils/formatters';
+import { filterRows, sortRows, nextSort } from '../../utils/screenerRows';
 import { useApp } from '../../context/AppContext';
 
 const PRESETS = [
@@ -13,12 +14,25 @@ const PRESETS = [
 
 const PAGE_SIZE = 25;
 
+// Table columns and the row field each one sorts by (see utils/screenerRows.js).
+const COLUMNS = [
+  { label: 'Symbol', key: 'symbol' },
+  { label: 'Company', key: 'name' },
+  { label: 'Price', key: 'price' },
+  { label: 'Change', key: 'change' },
+  { label: 'Change %', key: 'changesPercentage' },
+  { label: 'Volume', key: 'volume' },
+  { label: 'Mkt Cap', key: 'marketCap' },
+  { label: 'P/E', key: 'pe' },
+];
+
 export default function Screener({ setActiveTab }) {
   const { setActiveSymbol } = useApp();
   const [preset, setPreset] = useState('most_actives');
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(0);
+  const [sort, setSort] = useState({ key: null, dir: 'desc' });
 
   // Filters
   const [filters, setFilters] = useState({
@@ -48,19 +62,15 @@ export default function Screener({ setActiveTab }) {
 
   useEffect(() => { fetchData(); setPage(0); }, [fetchData]);
 
-  // Apply client-side filters
-  const filtered = data.filter(item => {
-    if (filters.minPrice && item.price < parseFloat(filters.minPrice)) return false;
-    if (filters.maxPrice && item.price > parseFloat(filters.maxPrice)) return false;
-    if (filters.minChange && (item.changesPercentage || 0) < parseFloat(filters.minChange)) return false;
-    if (filters.maxChange && (item.changesPercentage || 0) > parseFloat(filters.maxChange)) return false;
-    if (filters.minMarketCap && (item.marketCap || 0) < parseFloat(filters.minMarketCap) * 1e9) return false;
-    if (filters.maxMarketCap && (item.marketCap || 0) > parseFloat(filters.maxMarketCap) * 1e9) return false;
-    if (filters.minPE && (item.pe || 0) < parseFloat(filters.minPE)) return false;
-    if (filters.maxPE && (item.pe || 0) > parseFloat(filters.maxPE)) return false;
-    if (filters.minVolume && (item.volume || 0) < parseFloat(filters.minVolume) * 1e6) return false;
-    return true;
-  });
+  // Apply client-side filters, then the column sort (see utils/screenerRows.js)
+  const filtered = sortRows(filterRows(data, filters), sort.key, sort.dir);
+
+  // A new filter or sort can leave the current page past the end of the list: start again from page one.
+  useEffect(() => { setPage(0); }, [filters, sort]);
+
+  // The backup data source has no market cap or P/E, so those filters cannot match anything: say so.
+  const hasFundamentals = data.some(d => d.marketCap != null || d.pe != null);
+  const fundamentalsFilterSet = ['minMarketCap', 'maxMarketCap', 'minPE', 'maxPE'].some(k => filters[k] !== '');
 
   const totalPages = Math.ceil(filtered.length / PAGE_SIZE);
   const pageData = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
@@ -89,7 +99,11 @@ export default function Screener({ setActiveTab }) {
         </p>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '220px 1fr', gap: '16px' }}>
+      <style>{`
+        /* Phones: filters above the results instead of a 220px column squeezing the table. */
+        @media (max-width: 720px) { .screener-grid { grid-template-columns: minmax(0, 1fr) !important; } }
+      `}</style>
+      <div className="screener-grid" style={{ display: 'grid', gridTemplateColumns: '220px 1fr', gap: '16px' }}>
         {/* Filter Sidebar */}
         <div style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)', padding: '14px', boxShadow: 'var(--card-shadow)', alignSelf: 'start' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '14px' }}>
@@ -126,6 +140,12 @@ export default function Screener({ setActiveTab }) {
           {filterField('Max P/E', 'maxPE', '50')}
           {filterField('Min Volume (M)', 'minVolume', '1')}
 
+          {fundamentalsFilterSet && data.length > 0 && !hasFundamentals && (
+            <p role="status" style={{ color: 'var(--text-tertiary)', fontSize: '11px', lineHeight: 1.4, margin: '0 0 10px' }}>
+              Market cap and P/E are not available for this list right now, so those filters will not match any row.
+            </p>
+          )}
+
           <button onClick={() => setFilters({ minMarketCap: '', maxMarketCap: '', minPE: '', maxPE: '', minPrice: '', maxPrice: '', minChange: '', maxChange: '', minVolume: '', sector: '' })}
             style={{ width: '100%', background: 'none', border: '1px solid var(--border-color)', borderRadius: '4px', color: 'var(--text-secondary)', padding: '6px', cursor: 'pointer', fontSize: '11px', marginTop: '4px' }}>
             Clear Filters
@@ -150,14 +170,25 @@ export default function Screener({ setActiveTab }) {
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
                 <thead>
                   <tr>
-                    {['Symbol', 'Company', 'Price', 'Change', 'Change %', 'Volume', 'Mkt Cap'].map((h, i) => (
-                      <th key={h} style={{ padding: '8px 10px', textAlign: i < 2 ? 'left' : 'right', color: 'var(--text-secondary)', fontWeight: 600, fontSize: '10px', textTransform: 'uppercase', borderBottom: '1px solid var(--border-color)', whiteSpace: 'nowrap' }}>{h}</th>
-                    ))}
+                    {COLUMNS.map(({ label, key }, i) => {
+                      const active = sort.key === key;
+                      return (
+                        <th key={key} scope="col"
+                          aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                          onClick={() => setSort(s => nextSort(s, key))}
+                          onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSort(s => nextSort(s, key)); } }}
+                          tabIndex={0}
+                          title={`Sort by ${label}`}
+                          style={{ padding: '8px 10px', textAlign: i < 2 ? 'left' : 'right', color: active ? 'var(--gold)' : 'var(--text-secondary)', fontWeight: 600, fontSize: '10px', textTransform: 'uppercase', borderBottom: '1px solid var(--border-color)', whiteSpace: 'nowrap', cursor: 'pointer', userSelect: 'none' }}>
+                          {label}{active ? (sort.dir === 'asc' ? ' ▲' : ' ▼') : ''}
+                        </th>
+                      );
+                    })}
                   </tr>
                 </thead>
                 <tbody>
                   {pageData.length === 0 ? (
-                    <tr><td colSpan={7} style={{ textAlign: 'center', padding: '32px', color: 'var(--text-tertiary)' }}>No results match your filters.</td></tr>
+                    <tr><td colSpan={COLUMNS.length} style={{ textAlign: 'center', padding: '32px', color: 'var(--text-tertiary)' }}>No results match your filters.</td></tr>
                   ) : pageData.map((item, i) => {
                     const isPos = (item.changesPercentage || 0) >= 0;
                     const chgColor = isPos ? 'var(--green)' : 'var(--red)';
@@ -172,7 +203,8 @@ export default function Screener({ setActiveTab }) {
                         <td style={{ padding: '8px 10px', textAlign: 'right', color: chgColor, fontFamily: 'monospace' }}>{item.change != null ? (item.change >= 0 ? '+' : '') + Number(item.change).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '\u2014'}</td>
                         <td style={{ padding: '8px 10px', textAlign: 'right', color: chgColor, fontFamily: 'monospace', fontWeight: 600 }}>{formatPercent(item.changesPercentage)}</td>
                         <td style={{ padding: '8px 10px', textAlign: 'right', color: 'var(--text-secondary)', fontFamily: 'monospace' }}>{formatVolume(item.volume)}</td>
-                        <td style={{ padding: '8px 10px', textAlign: 'right', color: 'var(--text-secondary)', fontFamily: 'monospace' }}>{formatMarketCap(item.marketCap)}</td>
+                        <td style={{ padding: '8px 10px', textAlign: 'right', color: 'var(--text-secondary)', fontFamily: 'monospace' }}>{item.marketCap != null ? formatMarketCap(item.marketCap) : '—'}</td>
+                        <td style={{ padding: '8px 10px', textAlign: 'right', color: 'var(--text-secondary)', fontFamily: 'monospace' }}>{item.pe != null && Number.isFinite(Number(item.pe)) ? Number(item.pe).toFixed(1) : '—'}</td>
                       </tr>
                     );
                   })}
@@ -184,12 +216,12 @@ export default function Screener({ setActiveTab }) {
           {/* Pagination */}
           {totalPages > 1 && (
             <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '12px', padding: '12px' }}>
-              <button onClick={() => setPage(p => Math.max(0, p - 1))} disabled={page === 0}
+              <button onClick={() => setPage(p => Math.max(0, p - 1))} disabled={page === 0} aria-label="Previous page"
                 style={{ background: 'none', border: '1px solid var(--border-color)', borderRadius: '4px', color: page === 0 ? 'var(--text-tertiary)' : 'var(--text-secondary)', cursor: page === 0 ? 'not-allowed' : 'pointer', padding: '4px 8px', display: 'flex', alignItems: 'center' }}>
                 <ChevronLeft size={16} />
               </button>
               <span style={{ color: 'var(--text-secondary)', fontSize: '12px' }}>{page + 1} / {totalPages}</span>
-              <button onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))} disabled={page >= totalPages - 1}
+              <button onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))} disabled={page >= totalPages - 1} aria-label="Next page"
                 style={{ background: 'none', border: '1px solid var(--border-color)', borderRadius: '4px', color: page >= totalPages - 1 ? 'var(--text-tertiary)' : 'var(--text-secondary)', cursor: page >= totalPages - 1 ? 'not-allowed' : 'pointer', padding: '4px 8px', display: 'flex', alignItems: 'center' }}>
                 <ChevronRight size={16} />
               </button>
