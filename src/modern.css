@@ -353,7 +353,9 @@ html[data-look="modern"][data-tier="refined"] h1:not(.gradient-text) { font-weig
 html[data-look="modern"][data-tier="refined"] :is(h1, h2, h3) { text-wrap: balance; }
 html[data-look="modern"][data-tier="refined"] p { text-wrap: pretty; }
 html[data-look="modern"][data-tier="refined"] [style*="monospace"] { font-feature-settings: "tnum" 1, "zero" 0; }
-html[data-look="modern"][data-tier="refined"] [style*="text-transform: uppercase"][style*="color: var(--gold)"] {
+/* Gold TEXT only: "color: var(--gold)" is also inside "background-color: var(--gold)", so gold-filled buttons
+   (the CALL toggle, CALCULATE) are excluded or their dark text turns champagne on champagne. */
+html[data-look="modern"][data-tier="refined"] [style*="text-transform: uppercase"][style*="color: var(--gold)"]:not([style*="background-color: var(--gold)"]) {
   color: color-mix(in srgb, var(--gold) 80%, var(--text-secondary)) !important;
 }
 
