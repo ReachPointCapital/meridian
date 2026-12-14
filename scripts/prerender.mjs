@@ -135,7 +135,7 @@ export async function prerender({
   buildDir = path.join(ROOT, 'build'),
   routesPath = path.join(ROOT, 'src', 'seo', 'routes.json'),
 } = {}) {
-  const { site, routes, clientOnly = [] } = JSON.parse(await fs.readFile(routesPath, 'utf8'));
+  const { site, routes, clientOnly = [], clientOnlyTitles = {} } = JSON.parse(await fs.readFile(routesPath, 'utf8'));
   const template = await fs.readFile(path.join(buildDir, 'index.html'), 'utf8');
   if (!template.includes('<div id="root"></div>') || !template.includes('</head>')) {
     throw new Error('build/index.html does not have the expected shape (<div id="root"></div> and </head>); the prerender step needs updating.');
@@ -163,7 +163,7 @@ export async function prerender({
   // effect: they answered with the 404 page and a 404 status.)
   for (const clientPath of clientOnly) {
     const file = `${clientPath.slice(1)}.html`;
-    await write(file, render(template, { title: home.title, description: home.description, robots: 'noindex, follow' }));
+    await write(file, render(template, { title: clientOnlyTitles[clientPath] || home.title, description: home.description, robots: 'noindex, follow' }));
     written.push(file);
   }
 

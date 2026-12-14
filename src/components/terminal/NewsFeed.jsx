@@ -120,6 +120,7 @@ function NewsItem({ item, isLast }) {
             <div style={{ display: 'flex', gap: '6px', flexShrink: 0, marginTop: '2px' }}>
               {expanded ? <ChevronUp size={12} color="var(--text-tertiary)" /> : <ChevronDown size={12} color="var(--text-tertiary)" />}
               <a href={item.url} target="_blank" rel="noopener noreferrer"
+                aria-label={`Open article in a new tab: ${item.title}`}
                 onClick={e => e.stopPropagation()}
                 style={{ display: 'flex', alignItems: 'center', padding: '2px' }}>
                 <ExternalLink size={12} color="var(--text-tertiary)" />

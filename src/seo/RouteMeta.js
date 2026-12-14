@@ -5,6 +5,8 @@ import data from './routes.json';
 export const SITE = data.site;
 export const ROUTES = data.routes;
 export const CLIENT_ONLY_PATHS = data.clientOnly;
+// Title of each client-only page (/login, /account, /watchlist...), the same ones the static shells carry.
+export const CLIENT_ONLY_TITLES = data.clientOnlyTitles || {};
 export const getRoute = (key) => ROUTES.find((r) => r.key === key);
 export const canonicalUrl = (path) => `${SITE.origin}${path}`;
 

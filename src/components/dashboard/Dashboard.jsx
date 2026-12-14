@@ -1014,6 +1014,7 @@ function NewsAndEarnings({ onNavigate }) {
                   </div>
                   {item.url && (
                     <a href={item.url} target="_blank" rel="noopener noreferrer"
+                      aria-label={`Open article in a new tab: ${item.title}`}
                       onClick={e => e.stopPropagation()}
                       style={{ flexShrink: 0, marginLeft: '8px', marginTop: '2px', color: 'var(--text-tertiary)', opacity: 0.6, transition: 'opacity 150ms' }}
                       onMouseEnter={e => e.currentTarget.style.opacity = '1'}

@@ -882,6 +882,7 @@ function RPRFairValue({ symbol, quote, setActiveTab, setActiveSymbol }) {
         </div>
         <input
           type="range" min={0} max={4} step={1}
+          aria-label="Valuation scenario, from bear to bull"
           value={rpbScenarioIndex}
           onChange={e => setRpbScenarioIndex(Number(e.target.value))}
           style={{ width: '100%', height: '3px', cursor: 'pointer', accentColor: RPB_SCENARIOS[rpbScenarioIndex].color }}

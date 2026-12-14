@@ -101,6 +101,23 @@ test('every client-only page is its own noindex app shell with no canonical, and
   }
 });
 
+// /login, /signup and /account used to carry the home page's title, so browser tabs, history and bookmarks all read
+// "Meridian — Free Hedge Fund-Grade Financial Terminal". Each one now has its own, kept in routes.json so the static
+// shell and the running app agree.
+test('every client-only page has its own title, written into its shell, and none reuses the home title', () => {
+  const home = data.routes.find((r) => r.key === 'home');
+  assert.ok(data.clientOnlyTitles && typeof data.clientOnlyTitles === 'object', 'routes.json has clientOnlyTitles');
+  const seen = new Set();
+  for (const p of data.clientOnly) {
+    const title = data.clientOnlyTitles[p];
+    assert.ok(title && title !== home.title, `${p} has its own title`);
+    assert.ok(title.endsWith('Meridian'), `${p} title names the product`);
+    assert.ok(read(`${p.slice(1)}.html`).includes(`<title>${title}</title>`), `${p} shell carries its title`);
+    seen.add(title);
+  }
+  assert.ok(seen.size >= 4, 'the pages are told apart by their titles');
+});
+
 test('404.html is noindex with its own message', () => {
   const html = read('404.html');
   assert.ok(html.includes('<title>Page not found | Meridian</title>'));

@@ -7,6 +7,14 @@
     "ogImageAlt": "Meridian — a free, institutional-grade financial terminal by Reach Point Research"
   },
   "clientOnly": ["/login", "/signup", "/reset-password", "/account", "/watchlist", "/portfolio"],
+  "clientOnlyTitles": {
+    "/login": "Sign In | Meridian",
+    "/signup": "Create Your Free Account | Meridian",
+    "/reset-password": "Reset Your Password | Meridian",
+    "/account": "Your Account | Meridian",
+    "/watchlist": "Watchlist | Meridian",
+    "/portfolio": "Portfolio Tracker | Meridian"
+  },
   "routes": [
     {
       "key": "home",

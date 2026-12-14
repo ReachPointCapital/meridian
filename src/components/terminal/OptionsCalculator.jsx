@@ -417,6 +417,7 @@ export default function OptionsCalculator() {
             </label>
             <input
               type="range"
+              aria-label="Implied volatility, percent (slider)"
               min="1"
               max="200"
               step="0.5"
@@ -428,6 +429,7 @@ export default function OptionsCalculator() {
               <span style={{ color: 'var(--text-tertiary)', fontSize: '10px' }}>1%</span>
               <input
                 type="number"
+                aria-label="Implied volatility, percent"
                 value={inputs.impliedVol}
                 onChange={e => setField('impliedVol', e.target.value)}
                 style={{ backgroundColor: 'transparent', border: 'none', color: 'var(--gold)', fontSize: '12px', width: '50px', textAlign: 'center', outline: 'none', fontFamily: 'monospace' }}
