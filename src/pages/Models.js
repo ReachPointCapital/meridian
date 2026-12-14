@@ -6,6 +6,7 @@ import { BarChart, Bar, XAxis, YAxis, ReferenceLine, Cell, ResponsiveContainer, 
 import { api } from '../services/api';
 import { useApp } from '../context/AppContext';
 import { formatPrice, formatMarketCap } from '../utils/formatters';
+import { growthPct } from '../utils/growth';
 
 // ── Helpers ──
 const fmtB = (v) => {
@@ -19,7 +20,7 @@ const fmtB = (v) => {
 };
 
 const fmtPct = (v, d = 1) => {
-  if (v == null || isNaN(v)) return '\u2014';
+  if (v == null || !Number.isFinite(Number(v))) return '\u2014';
   return Number(v).toFixed(d) + '%';
 };
 
@@ -395,8 +396,7 @@ function DCFModel({ data, quote }) {
             <div style={LABEL_CELL}>Revenue Growth %</div>
             {income.map((d, i) => {
               if (i === 0) return <div key={i} style={VAL_CELL}>{'\u2014'}</div>;
-              const prev = income[i - 1].revenue;
-              const g = prev ? ((d.revenue - prev) / Math.abs(prev)) * 100 : 0;
+              const g = growthPct(d.revenue, income[i - 1].revenue);
               return <div key={i} style={valCell(g, g < 0)}>{fmtPct(g)}</div>;
             })}
             <CellInput value={revGrowth} onChange={setRevGrowth} />
@@ -712,7 +712,7 @@ function EPSModel({ data, quote }) {
             <div style={LABEL_CELL}>Revenue Growth %</div>
             {income.map((d, i) => {
               if (i === 0) return <div key={i} style={VAL_CELL}>{'\u2014'}</div>;
-              const g = income[i - 1].revenue ? ((d.revenue - income[i - 1].revenue) / Math.abs(income[i - 1].revenue)) * 100 : 0;
+              const g = growthPct(d.revenue, income[i - 1].revenue);
               return <div key={i} style={valCell(g, g < 0)}>{fmtPct(g)}</div>;
             })}
             <CellInput value={revGrowth} onChange={setRevGrowth} />
@@ -1302,7 +1302,7 @@ function ThreeStatementModel({ data, quote }) {
             {colHeaders}
             {sectionLabel('REVENUE')}
             {renderRow('Revenue', income.map(d => d.revenue), isProj.map(p => p.rev), { gold: true })}
-            {renderPctRow('Revenue Growth %', income.map((d, i) => i === 0 ? null : ((d.revenue - income[i - 1].revenue) / Math.abs(income[i - 1].revenue) * 100)), isProj.map(() => revGrowth), { input: true, inputVal: revGrowth, inputSet: setRevGrowth })}
+            {renderPctRow('Revenue Growth %', income.map((d, i) => i === 0 ? null : growthPct(d.revenue, income[i - 1].revenue)), isProj.map(() => revGrowth), { input: true, inputVal: revGrowth, inputSet: setRevGrowth })}
 
             {sectionLabel('COST STRUCTURE')}
             {renderRow('Cost of Revenue', income.map(d => d.costOfRevenue), isProj.map(p => p.cogs))}
