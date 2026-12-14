@@ -178,7 +178,7 @@ export default function HeatmapCard({ onNavigate }) {
 
   const tabStyle = (active) => ({
     background: active ? 'var(--gold)' : 'none',
-    color: active ? '#000' : 'rgba(255,255,255,0.4)',
+    color: active ? 'var(--bg-primary)' : 'var(--text-faint)',
     border: active ? '1px solid var(--gold)' : '1px solid rgba(255,255,255,0.2)',
     fontSize: '10px',
     fontWeight: active ? 600 : 400,

@@ -20,6 +20,7 @@ import {
 import DetailPanel from '../ui/DetailPanel';
 import HeatmapCard from './HeatmapCard';
 import { MAIN_INDICES } from '../../constants/marketIndices';
+import { readableTextColor, ensureContrast } from '../../utils/contrast';
 
 // ── Unified Market Snapshot ──
 const SNAPSHOT_GROUPS = [
@@ -138,6 +139,13 @@ const CUSTOM_COLORS = ['#00bcd4', '#9c27b0', '#ff5722', '#4caf50', '#e91e63'];
 
 function IndexPerformancePanel() {
   const INDICES = MAIN_INDICES; // the real index levels, not the SPY/QQQ/DIA/IWM funds
+  // Series colours are drawn as small text too; keep them readable on the card in either theme (the lines keep the pure colour).
+  const { theme } = useTheme();
+  const cardSurface = theme === 'light' ? '#ffffff' : '#111318';
+  // The active legend chip has a tinted fill, which costs about 15% of the contrast on the light card, so aim higher there.
+  const chipContrast = theme === 'light' ? 5.5 : 4.5;
+  // The index tiles below the chart sit on --bg-primary (off-white / near-black) with the same kind of tint.
+  const tileSurface = theme === 'light' ? '#f6f5f1' : '#0a0b0e';
 
   const [selected, setSelected] = useState(MAIN_INDICES.map(i => i.symbol));
   const [timeframe, setTimeframe] = useState('1M');
@@ -386,7 +394,7 @@ function IndexPerformancePanel() {
                 <button key={idx.symbol} onClick={() => toggleIndex(idx.symbol)} style={{
                   background: isActive ? idx.color + '22' : 'none',
                   border: `1px solid ${isActive ? idx.color : 'var(--border-color)'}`,
-                  color: isActive ? idx.color : 'var(--text-tertiary)',
+                  color: isActive ? ensureContrast(idx.color, cardSurface, chipContrast) : 'var(--text-tertiary)',
                   fontSize: '10px', fontWeight: 600, padding: '4px 10px', borderRadius: '4px', cursor: 'pointer',
                   display: 'flex', alignItems: 'center', gap: '4px',
                 }}>
@@ -458,7 +466,7 @@ function IndexPerformancePanel() {
                 borderRadius: 'var(--radius-sm)', padding: '10px 12px', cursor: 'pointer', transition: 'all 150ms ease',
               }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                  <span style={{ color: idx.color, fontSize: '11px', fontWeight: 600 }}>{idx.label}</span>
+                  <span style={{ color: ensureContrast(idx.color, tileSurface, chipContrast), fontSize: '11px', fontWeight: 600 }}>{idx.label}</span>
                   <span style={{ color: 'var(--text-tertiary)', fontSize: '9px', fontFamily: 'monospace' }}>{idx.symbol}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
@@ -672,11 +680,11 @@ function FearGreedPanel() {
             <div>
               <span style={{
                 display: 'inline-block', padding: '4px 12px', borderRadius: '9999px',
-                backgroundColor: overallLabel.color, color: 'white', fontSize: '14px', fontWeight: 700,
+                backgroundColor: overallLabel.color, color: readableTextColor(overallLabel.color), fontSize: '14px', fontWeight: 700,
               }}>
                 {overallLabel.text}
               </span>
-              <div style={{ color: lt ? '#6b7280' : 'rgba(255,255,255,0.4)', fontSize: '10px', marginTop: '4px' }}>
+              <div style={{ color: 'var(--text-faint)', fontSize: '10px', marginTop: '4px' }}>
                 Overall Index{previousClose != null ? ` · Prev: ${Math.round(previousClose)}` : ''}
               </div>
             </div>
@@ -692,7 +700,7 @@ function FearGreedPanel() {
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '4px' }}>
               {['Extreme Fear', 'Fear', 'Neutral', 'Greed', 'Extreme Greed'].map(z => (
-                <span key={z} style={{ color: lt ? '#9ca3af' : 'rgba(255,255,255,0.3)', fontSize: '9px' }}>{z}</span>
+                <span key={z} style={{ color: 'var(--text-faint)', fontSize: '9px' }}>{z}</span>
               ))}
             </div>
           </div>
@@ -708,8 +716,8 @@ function FearGreedPanel() {
                     onMouseLeave={() => setHoveredIndicator(null)}
                     style={{ backgroundColor: lt ? '#f3f4f6' : 'rgba(255,255,255,0.05)', borderRadius: 'var(--radius-sm)', padding: '8px', position: 'relative', cursor: 'help' }}
                   >
-                    <div style={{ color: lt ? '#6b7280' : 'rgba(255,255,255,0.4)', fontSize: '9px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '4px' }}>
-                      {ind.name}<span style={{ opacity: lt ? 0.5 : 0.3, fontSize: '9px', marginLeft: '3px', color: lt ? '#9ca3af' : undefined }}>ⓘ</span>
+                    <div style={{ color: 'var(--text-faint)', fontSize: '9px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '4px' }}>
+                      {ind.name}<span style={{ fontSize: '9px', marginLeft: '3px', color: 'var(--text-faint)' }}>ⓘ</span>
                     </div>
                     <div style={{ color: lt ? '#111827' : '#ffffff', fontSize: '18px', fontWeight: 700, fontFamily: 'monospace', marginBottom: '4px' }}>
                       {Math.round(ind.score)}
@@ -725,7 +733,7 @@ function FearGreedPanel() {
                         boxShadow: lt ? '0 4px 12px rgba(0,0,0,0.1)' : '0 4px 12px rgba(0,0,0,0.4)',
                       }}>
                         <div style={{ color: lt ? '#111827' : '#ffffff', fontSize: '11px', fontWeight: 600, marginBottom: '4px' }}>{tip.title}</div>
-                        <div style={{ color: lt ? '#6b7280' : 'rgba(255,255,255,0.5)', fontSize: '10px', lineHeight: 1.5 }}>{tip.desc}</div>
+                        <div style={{ color: 'var(--text-faint)', fontSize: '10px', lineHeight: 1.5 }}>{tip.desc}</div>
                         <div style={{
                           position: 'absolute', bottom: '-4px', left: '50%',
                           width: '8px', height: '8px', backgroundColor: lt ? '#ffffff' : '#1a1f2e',
@@ -1075,6 +1083,7 @@ function NewsAndEarnings({ onNavigate }) {
 
 // ── Economic Calendar ──
 function EconomicCalendarPanel() {
+  const { theme } = useTheme();
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -1096,11 +1105,14 @@ function EconomicCalendarPanel() {
   }, []);
 
   const impactColor = (impact) => {
-    if (!impact) return { bg: '#1E2A3E', color: '#8A95A3', label: 'Low' };
+    // Dark pills on the dark theme; pale tinted pills with dark text on the light one (the dark pair was 3.1:1 there).
+    const lt = theme === 'light';
+    const low = lt ? { bg: '#e8edf4', color: '#4b5565', label: 'Low' } : { bg: '#1E2A3E', color: '#8A95A3', label: 'Low' };
+    if (!impact) return low;
     const i = impact.toLowerCase();
-    if (i === 'high') return { bg: '#2D0A0A', color: '#FF6B87', label: 'High' };
-    if (i === 'medium') return { bg: '#2D1A00', color: '#F59E0B', label: 'Med' };
-    return { bg: '#1E2A3E', color: '#8A95A3', label: 'Low' };
+    if (i === 'high') return lt ? { bg: '#fde4e8', color: '#9b1c31', label: 'High' } : { bg: '#2D0A0A', color: '#FF6B87', label: 'High' };
+    if (i === 'medium') return lt ? { bg: '#fdf0d5', color: '#8a5300', label: 'Med' } : { bg: '#2D1A00', color: '#F59E0B', label: 'Med' };
+    return low;
   };
 
   return (
@@ -1285,6 +1297,7 @@ function ForexPanel({ onNavigate }) {
 
 // ── Most Shorted Stocks Panel ──
 function MostShortedPanel({ onNavigate }) {
+  const { theme } = useTheme();
   const [stocks, setStocks] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -1332,7 +1345,7 @@ function MostShortedPanel({ onNavigate }) {
                     {formatPercent(pct)}
                   </span>
                   {s.shortPercentOfFloat != null && (
-                    <span style={{ color: '#A855F7', fontSize: '10px', fontFamily: 'monospace', fontWeight: 600 }}>
+                    <span style={{ color: ensureContrast('#B574FA', theme === 'light' ? '#ffffff' : '#111318'), fontSize: '10px', fontFamily: 'monospace', fontWeight: 600 }}>
                       {(s.shortPercentOfFloat * 100).toFixed(1)}%
                     </span>
                   )}

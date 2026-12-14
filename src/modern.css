@@ -32,7 +32,7 @@ html[data-look="modern"]:not([data-theme="light"]) {
   --text-strong: #ffffff;
   --text-label: rgba(255, 255, 255, 0.72);
   --text-muted: rgba(255, 255, 255, 0.54);
-  --text-faint: rgba(255, 255, 255, 0.38);
+  --text-faint: rgba(255, 255, 255, 0.5); /* was 0.38 (3.5:1); 0.5 is 4.9:1 on the darkest and the lightest card surface */
   --text-dim: rgba(255, 255, 255, 0.26);
   --text-ghost: rgba(255, 255, 255, 0.08);
   --row-border: rgba(255, 255, 255, 0.07);
@@ -78,7 +78,7 @@ html[data-look="modern"][data-theme="light"] {
   --text-strong: #14161b;
   --text-label: #2b2f3a;
   --text-muted: #636978;
-  --text-faint: #8a90a0;
+  --text-faint: #646a79; /* was #8a90a0 (2.7:1 on the warm paper rows) */
   --text-dim: #c9ccd4;
   --text-ghost: #e7e5de;
   --row-border: #ece9e1;

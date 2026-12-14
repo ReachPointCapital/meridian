@@ -5,5 +5,5 @@ export const MAIN_INDICES = [
   { symbol: '^GSPC', label: 'S&P 500', color: '#E5B94E' },
   { symbol: '^NDX', label: 'NASDAQ 100', color: '#3B82F6' },
   { symbol: '^DJI', label: 'Dow Jones', color: '#2EE6A6' },
-  { symbol: '^RUT', label: 'Russell 2000', color: '#A855F7' },
+  { symbol: '^RUT', label: 'Russell 2000', color: '#B574FA' }, // was #A855F7 (4.35:1 on the card as small text)
 ];

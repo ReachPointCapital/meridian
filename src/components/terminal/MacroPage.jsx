@@ -254,7 +254,7 @@ function M2MoneySupply() {
               onClick={() => setM2Timeframe(period)}
               style={{
                 background: m2Timeframe === period ? 'var(--gold)' : 'transparent',
-                color: m2Timeframe === period ? '#000000' : 'rgba(255,255,255,0.4)',
+                color: m2Timeframe === period ? 'var(--bg-primary)' : 'var(--text-faint)',
                 fontSize: '10px', fontWeight: '600',
                 padding: '2px 8px', borderRadius: '4px',
                 border: 'none', cursor: 'pointer',
