@@ -2,125 +2,17 @@ const { getCached, setCached } = require('./_cache');
 const { POLYGON_KEY } = require('./_helpers');
 const { yahooChart } = require('./_yahoo');
 const { withApi, redactUrl } = require('./_api');
-
-function getDateRange(timeframe) {
-  const now = new Date();
-  const to = now.toISOString().split('T')[0];
-  let from, multiplier, timespan;
-
-  switch (timeframe) {
-    case '1D':
-      from = to;
-      multiplier = 5;
-      timespan = 'minute';
-      break;
-    case '1W': {
-      const d = new Date(now);
-      d.setDate(d.getDate() - 7);
-      from = d.toISOString().split('T')[0];
-      multiplier = 1;
-      timespan = 'hour';
-      break;
-    }
-    case '1M': {
-      const d = new Date(now);
-      d.setMonth(d.getMonth() - 1);
-      from = d.toISOString().split('T')[0];
-      multiplier = 1;
-      timespan = 'day';
-      break;
-    }
-    case '3M': {
-      const d = new Date(now);
-      d.setMonth(d.getMonth() - 3);
-      from = d.toISOString().split('T')[0];
-      multiplier = 1;
-      timespan = 'day';
-      break;
-    }
-    case '1Y': {
-      const d = new Date(now);
-      d.setFullYear(d.getFullYear() - 1);
-      from = d.toISOString().split('T')[0];
-      multiplier = 1;
-      timespan = 'week';
-      break;
-    }
-    case '5Y': {
-      const d = new Date(now);
-      d.setFullYear(d.getFullYear() - 5);
-      from = d.toISOString().split('T')[0];
-      multiplier = 1;
-      timespan = 'week';
-      break;
-    }
-    default:
-      from = to;
-      multiplier = 1;
-      timespan = 'day';
-  }
-  return { from, to, multiplier, timespan };
-}
-
-function timeframeToYahooParams(timeframe) {
-  const now = new Date();
-  let period1, interval;
-
-  switch (timeframe) {
-    case '1D': {
-      const d = new Date(now);
-      d.setDate(d.getDate() - 1);
-      period1 = d.toISOString().split('T')[0];
-      interval = '5m';
-      break;
-    }
-    case '1W': {
-      const d = new Date(now);
-      d.setDate(d.getDate() - 7);
-      period1 = d.toISOString().split('T')[0];
-      interval = '1h';
-      break;
-    }
-    case '1M': {
-      const d = new Date(now);
-      d.setMonth(d.getMonth() - 1);
-      period1 = d.toISOString().split('T')[0];
-      interval = '1d';
-      break;
-    }
-    case '3M': {
-      const d = new Date(now);
-      d.setMonth(d.getMonth() - 3);
-      period1 = d.toISOString().split('T')[0];
-      interval = '1d';
-      break;
-    }
-    case '1Y': {
-      const d = new Date(now);
-      d.setFullYear(d.getFullYear() - 1);
-      period1 = d.toISOString().split('T')[0];
-      interval = '1wk';
-      break;
-    }
-    case '5Y': {
-      const d = new Date(now);
-      d.setFullYear(d.getFullYear() - 5);
-      period1 = d.toISOString().split('T')[0];
-      interval = '1wk';
-      break;
-    }
-    default:
-      period1 = now.toISOString().split('T')[0];
-      interval = '1d';
-  }
-  return { period1, interval };
-}
+const { getDateRange, timeframeToYahooParams, lastSession } = require('./_chartRange');
 
 // How long a chart stays fresh: intraday moves in minutes, a five-year weekly chart barely moves in an hour.
 const CHART_TTL = { '1D': 60, '1W': 300, '1M': 900, '3M': 900, '1Y': 3600, '5Y': 3600 };
 const ttlFor = (timeframe) => CHART_TTL[timeframe] || CHART_TTL['1M'];
 
 const NOT_FOUND = /not found|no data found|delisted/i;
+
+// "1D" is the most recent trading session: both sources are asked for a few days so a weekend, a holiday or
+// the hours before the open still have something to show, then only the last session is kept.
+const finish = (timeframe, bars) => (timeframe === '1D' ? lastSession(bars) : bars || []);
 
 async function handler(req, res) {
   const { symbol, timeframe = '1M' } = req.query;
@@ -140,7 +32,7 @@ async function handler(req, res) {
     const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
     if (!response.ok) throw new Error(`Polygon responded ${response.status}`);
     const data = await response.json();
-    const results = data.results || [];
+    const results = finish(timeframe, data.results);
     if (results.length === 0) throw new Error('Polygon returned no results');
     setCached(cacheKey, results, ttlFor(timeframe));
     res.setHeader('X-Cache', 'MISS');
@@ -154,8 +46,8 @@ async function handler(req, res) {
   let yahooError;
   try {
     const { period1, interval } = timeframeToYahooParams(timeframe);
-    const data = await yahooChart(symbol, period1, interval);
-    if (!data || data.length === 0) throw new Error('Yahoo returned no chart data');
+    const data = finish(timeframe, await yahooChart(symbol, period1, interval));
+    if (data.length === 0) throw new Error('Yahoo returned no chart data');
     setCached(cacheKey, data, ttlFor(timeframe));
     res.setHeader('X-Cache', 'MISS');
     res.setHeader('X-Source', 'yahoo');
