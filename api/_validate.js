@@ -2,6 +2,8 @@
 // Everything a caller can put in a query string is checked here once, before a handler runs, so no endpoint
 // has to remember to do it: tickers, dates, search text and the few enumerated options.
 
+const { MAX_HISTORY_SYMBOLS } = require('./_history');
+
 const SYMBOL = /^[A-Za-z0-9^][A-Za-z0-9.\-=^]{0,19}$/; // AAPL, BRK-B, ^GSPC, EURUSD=X, ES=F, 000001.SS
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TYPE = /^[a-z][a-z0-9]{0,19}$/; // e.g. quote, earningshistory, m2
@@ -58,6 +60,13 @@ function normalizeQuery(query = {}) {
     const parsed = list ? parseSymbols(out.symbol) : parseSymbol(out.symbol);
     if (!parsed) return fail('symbol');
     out.symbol = Array.isArray(parsed) ? parsed.join(',') : parsed;
+  }
+
+  // The batch history type takes a list in `symbols` (several at once, capped), never a single `symbol`.
+  if (out.type === 'history') {
+    const list = parseSymbols(out.symbols, MAX_HISTORY_SYMBOLS);
+    if (!list) return fail('symbols');
+    out.symbols = list.join(',');
   }
 
   if ('q' in out) {

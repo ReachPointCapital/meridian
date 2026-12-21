@@ -1,5 +1,6 @@
 const { getCached, setCached } = require('./_cache');
-const { yahooCrypto, getQuoteMap } = require('./_yahoo');
+const { yahooCrypto, getQuoteMap, yahooChart } = require('./_yahoo');
+const { loadHistory } = require('./_history');
 const { COMMODITIES, FOREX_PAIRS, INDICES, buildCommodities, buildForex, buildIndices } = require('./_marketData');
 const { withApi } = require('./_api');
 
@@ -31,6 +32,15 @@ const TYPES = new Map([
       return rows;
     },
   }],
+  // Several symbols' recent daily history in one call, for sparklines and period returns (see api/_history.js).
+  ['history', {
+    ttl: 600,
+    key: (q) => `history_${q.symbols}`,
+    load: async (q) => {
+      const period1 = new Date(Date.now() - 366 * 86400000).toISOString().split('T')[0];
+      return loadHistory(q.symbols.split(','), (symbol) => yahooChart(symbol, period1, '1d'));
+    },
+  }],
   ['globalindices', {
     ttl: 120,
     load: async () => {
@@ -46,13 +56,13 @@ async function handler(req, res) {
   const spec = TYPES.get(type);
   if (!spec) return res.status(400).json({ error: `Invalid type. Expected: ${[...TYPES.keys()].join(', ')}` });
 
-  const cacheKey = `market_data_${type}`;
+  const cacheKey = `market_data_${spec.key ? spec.key(req.query) : type}`;
   const cached = getCached(cacheKey);
   if (cached) {
     res.setHeader('X-Cache', 'HIT');
     return res.json(cached);
   }
-  const data = await spec.load();
+  const data = await spec.load(req.query);
   setCached(cacheKey, data, spec.ttl);
   res.setHeader('X-Cache', 'MISS');
   return res.json(data);

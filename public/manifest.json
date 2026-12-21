@@ -1,7 +1,7 @@
 {
-  "short_name": "Meridian",
-  "name": "Meridian by Reach Point Research",
-  "description": "Free institutional-grade market research terminal",
+  "short_name": "multiple",
+  "name": "multiple by Reach Point Research",
+  "description": "A free market terminal: markets, company research, valuation models, a screener and an options pricer.",
   "icons": [
     {
       "src": "favicon.ico",
