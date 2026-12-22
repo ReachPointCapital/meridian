@@ -219,3 +219,43 @@ growth, earnings bars, signals, saved model state, headlines, the new loaders, t
 - Model outputs differ from the old Meridian (for example AAPL), because Multiple uses its own formulas.
 - Some old analysis panels (valuation scorecard, short interest, dividends, ownership) and price alerts still do
   not exist in Multiple. Price alerts need a server that runs when the page is closed.
+
+---
+
+# Second sweep, 2026-12-21
+
+After the first sweep shipped (PR #15). Released on the owner's go.
+
+## Checked
+| Check | Result |
+|---|---|
+| HTML planted in every text field from every feed | one unescaped field (calendar impact), fixed; no script could run |
+| Each of 19 data feeds failed on its own, 13 pages each | one break: the yield feed (fixed) |
+| One slow feed | held the whole app on the loading screen; fixed |
+| Numbers on screen against the live feeds (price, ratios, statements, targets, index levels, yields, sectors) | all match |
+| Cost of the earnings calendar per request | varying the date range bypassed its cache; fixed |
+| Accessibility of the new pieces: names, duplicate ids, contrast, phone width | clean |
+
+## Fixed
+- 🔧 With the Treasury-yield feed down, Global markets did not draw and Macro printed NaN.
+- 🔧 The app now opens once prices arrive (about 1.3 s with a slow feed) and fills in the rest.
+- 🔧 Calendar impact label is escaped; feed rows whose symbol is not a ticker are dropped.
+- 🔧 For lenders, the risk panel claimed debt, current ratio and cash flow raised no flag, though they are not checked. It now names only the checks that ran.
+- 🔧 Earnings look-ups are cached per company, and the date range is held to what the calendar can answer.
+
+## Added
+| Feature | Notes |
+|---|---|
+| ➕ Compare page (`/compare/aapl,msft`) | up to four companies, one-year price chart, 13 measures; command "AAPL VS MSFT" |
+| ➕ Technicals | RSI, MACD, 50/200-day averages, volume against average |
+| ➕ Risk flags | plain facts from the statements; lenders skip debt and cash-flow checks |
+| ➕ Dividend | yield, amount, payout, ex-date |
+| ➕ Ownership and short interest | institutions, insiders, shares short |
+| ➕ Insider transactions | latest eight filings |
+| ➕ CSV download | screener, watchlist, portfolio, financials, comparison |
+
+## Left out on purpose
+- Price alerts: they need a server running while the page is closed.
+- An "Undervalued / Overvalued" score: it reads as investment advice.
+
+Tests: 111 library, 191 model maths, 202 API (504), all passing.

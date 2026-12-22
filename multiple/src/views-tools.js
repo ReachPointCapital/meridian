@@ -428,6 +428,7 @@ function scTable() {
 }
 Object.assign(SC,store.get('screen',{}));
 function scPaint() { store.set('screen',SC); const t = scTable(); $('#scres').innerHTML = t.html; $('#sccount').textContent = `${t.count} match${t.count === 1 ? '' : 'es'}`; }
+CSV.screen = () => ['screener', [['Ticker', 'Company', 'Price', 'Change %', 'Market cap', 'P/E', 'Volume'], ...scRows().map((r) => [r.s, r.n, r.p, r.c, r.cap, r.pe, r.vo])]];
 VIEWS.screen = {
   label: 'Screener',
   render() {
@@ -436,7 +437,7 @@ VIEWS.screen = {
       <div class="subh">List</div><div class="pad" style="padding-top:0">${seg('List', [['all', 'All'], ['gain', 'Gainers'], ['lose', 'Losers'], ['act', 'Active'], ['short', 'Shorted']], SC.list, 'data-sclist')}</div>
       <div class="fld"><label for="sccap">Min market cap</label><select class="sel" id="sccap">${[[0, 'Any'], [1e9, '$1B'], [1e10, '$10B'], [5e10, '$50B'], [1e11, '$100B'], [5e11, '$500B'], [1e12, '$1T']].map((c) => `<option value="${c[0]}"${SC.cap === c[0] ? ' selected' : ''}>${c[1]}</option>`).join('')}</select></div>
       ${F('minChg', 'Change at least', v.minChg)}${F('maxChg', 'Change at most', v.maxChg)}${F('minPx', 'Price at least', v.minPx, '$')}${F('maxPx', 'Price at most', v.maxPx, '$')}<div class="legalnote">Screen ${D.heat.length} large caps plus the gainer, loser, active and shorted lists. P/E and 52-week ranges appear where available.</div>` })}${SHARED.mkt()}</aside>
-    <div class="col">${panel({ id: 'scr', fn: 'EQS', title: 'Screener', meta: '<span id="sccount"></span>', body: '<div id="scres"></div>' })}</div>
+    <div class="col">${panel({ id: 'scr', fn: 'EQS', title: 'Screener', meta: '<span id="sccount"></span>', tools: '<button type="button" class="btn sm" data-csv="screen">Download CSV</button>', body: '<div id="scres"></div>' })}</div>
     <aside class="col rr" aria-label="Context">${SHARED.mov()}${watchMini(8)}</aside></div>`;
   },
   mount() {

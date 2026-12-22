@@ -289,7 +289,30 @@ async function yahooFullAnalysis(symbol) {
   };
 }
 
+// Dividends, who holds the shares, short interest and recent insider trades, from one summary request.
+function mapExtras(summary) {
+  const s = summary || {};
+  const num = (v) => (Number.isFinite(v) ? v : null);
+  // The library reads some counts as timestamps; turn them back.
+  const count = (v) => (v instanceof Date ? Math.round(v.getTime() / 1000) : num(v));
+  const day = (v) => (v ? new Date(v).toISOString().slice(0, 10) : null);
+  const sd = s.summaryDetail || {}; const ks = s.defaultKeyStatistics || {}; const mh = s.majorHoldersBreakdown || {};
+  const rate = num(sd.dividendRate) ?? num(sd.trailingAnnualDividendRate);
+  return {
+    dividends: rate > 0 ? { rate, yield: num(sd.dividendYield) ?? num(sd.trailingAnnualDividendYield), payout: num(sd.payoutRatio), exDate: day(sd.exDividendDate), fiveYearYield: num(sd.fiveYearAvgDividendYield) } : null,
+    holders: num(mh.institutionsPercentHeld) != null || num(mh.insidersPercentHeld) != null ? { insiders: num(mh.insidersPercentHeld), institutions: num(mh.institutionsPercentHeld), institutionCount: num(mh.institutionsCount) } : null,
+    short: num(ks.sharesShort) != null ? { shares: ks.sharesShort, prior: count(ks.sharesShortPriorMonth), ratio: num(ks.shortRatio), percentFloat: num(ks.shortPercentOfFloat), date: day(ks.dateShortInterest) } : null,
+    insiders: ((s.insiderTransactions || {}).transactions || []).filter((t) => t.filerName && t.startDate).slice(0, 8)
+      .map((t) => ({ name: t.filerName, relation: t.filerRelation || '', text: t.transactionText || '', shares: num(t.shares), value: num(t.value), date: day(t.startDate) })),
+  };
+}
+async function yahooExtras(symbol) {
+  const result = await yahooFinance.quoteSummary(symbol, { modules: ['summaryDetail', 'defaultKeyStatistics', 'majorHoldersBreakdown', 'insiderTransactions'] });
+  return mapExtras(result);
+}
+
 module.exports = {
+  mapExtras, yahooExtras,
   mapQuote, quotesInOrder, getQuotes, getQuoteMap,
   yahooQuote, yahooProfile, yahooChart, yahooFinancials,
   yahooNews, yahooGeneralNews, yahooQuotes, yahooAnalyst, yahooEarnings,

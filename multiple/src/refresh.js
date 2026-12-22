@@ -13,21 +13,30 @@ function symbolsInUse() {
   return [...new Set(own.filter((s) => s && s[0] !== '^'))].slice(0, 40);
 }
 
+// New figures are on hand: put them in the shared places and redraw a list-type page, unless it is being used.
+async function showNewData() {
+  refreshDerived(); syncMarkets(); updateClock(); applyLayout();
+  // The ticker suggestions were listed from what had loaded when the page opened.
+  const list = $('#stocklist'); if (list) list.innerHTML = KNOWN.map((s) => `<option value="${esc(s)}">${esc(NAMES[s])}</option>`).join('');
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+  // Not over a dialog, a box being typed in, or a chart someone has opened full screen.
+  if (REDRAW_VIEWS.includes(S.view) && !$('#dlg') && !typing && !S.expanded) {
+    const y = window.scrollY; await renderRoute(); window.scrollTo(0, y);
+  }
+}
+// Feeds that were still on their way when the page opened.
+LIVE.onLate = () => { showNewData().catch((e) => console.error('late data', e)); };
+
 async function refreshData() {
   if (REFRESH.busy) return;
   REFRESH.busy = true;
   try {
     await loadSections(dataGet, REFRESH_SECTIONS, { ...LIVE.ctx, today: etDate(), watch: symbolsInUse(), movers: [], staticHistory: [] }, D);
     REFRESH.last = Date.now();
-    refreshDerived(); syncMarkets(); updateClock(); applyLayout();
     // Today's and this week's prices go out of date: drop them, and reload the one on screen.
     for (const ranges of Object.values(D.bars)) { delete ranges['1D']; delete ranges['1W']; }
     if (S.view === 'analysis' && intraday(S.range) && !$('#dlg')) await withBars([S.sym], S.range, () => VIEWS.analysis.redo());
-    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
-    // Not over a dialog, a box being typed in, or a chart someone has opened full screen.
-    if (REDRAW_VIEWS.includes(S.view) && !$('#dlg') && !typing && !S.expanded) {
-      const y = window.scrollY; await renderRoute(); window.scrollTo(0, y);
-    }
+    await showNewData();
   } catch (e) { console.error('refresh', e); }
   finally { REFRESH.busy = false; }
 }

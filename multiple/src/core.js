@@ -20,7 +20,7 @@ const big = (v) => {
   if (a >= 1e12) return s + '$' + (a / 1e12).toFixed(2) + 'T';
   if (a >= 1e9) return s + '$' + (a / 1e9).toFixed(1) + 'B';
   if (a >= 1e6) return s + '$' + (a / 1e6).toFixed(1) + 'M';
-  return s + '$' + a.toFixed(0);
+  return s + '$' + Math.round(a).toLocaleString('en-US');
 };
 const bn = (v) => (v == null || !isFinite(v) ? '—' : (v < 0 ? MIN : '') + Math.abs(v / 1e9).toFixed(1));
 const vol = (v) => (v == null || !isFinite(v) ? '—' : v >= 1e9 ? (v / 1e9).toFixed(2) + 'B' : v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(0) + 'K' : String(Math.round(v)));
@@ -216,6 +216,7 @@ function showHelp() {
     <tr><td><kbd>AAPL DCF</kbd></td><td>Open a model: MASTER, DCF, EPS, LBO, COMPS, 3S, MA</td></tr>
     <tr><td><kbd>NEWS NVDA</kbd></td><td>Headlines for one company</td></tr>
     <tr><td><kbd>OPT AAPL</kbd></td><td>Price an option on a company</td></tr>
+    <tr><td><kbd>AAPL VS MSFT</kbd></td><td>Compare companies side by side</td></tr>
     <tr><td><kbd>SCREEN</kbd> <kbd>EARN</kbd> <kbd>MACRO</kbd></td><td>Open a workspace by name. <kbd>HOME</kbd> <kbd>DASH</kbd> <kbd>WATCH</kbd> <kbd>PORTFOLIO</kbd> work too</td></tr>
     <tr><td><kbd>F1</kbd>–<kbd>F4</kbd></td><td>Overview, Global markets, Company, Models</td></tr>
     <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>On a chart, move the readout one bar</td></tr></tbody></table>`,
@@ -235,12 +236,13 @@ function showFoot(k) {
 }
 /* ---------- state and routes ---------- */
 const VIEWS = {};
+const CSV = {}; // what each Download CSV button writes: name -> () => [file name, rows]
 const NAV = [['home', 'HOME', 'F1'], ['dash', 'DASH', 'F2'], ['analysis', 'ANALYSIS', 'F3'], ['models', 'MODELS', 'F4'], ['screen', 'SCREEN'], ['earn', 'EARN'], ['options', 'OPTIONS'], ['watch', 'WATCH'], ['macro', 'MACRO'], ['news', 'NEWS'], ['portfolio', 'PORTFOLIO']];
 const S = { view: 'home', arg: '', theme: 'dark', themeSet: false, sym: 'AAPL', range: '1Y', vs: false, msym: 'AAPL', mtool: 'master', osym: 'AAPL', idx: null };
 
 /* Real addresses: /dashboard, /analysis/aapl, /models/dcf-aapl ... Inside the app a link may still be written as #view-arg;
    internalRoute() reads both forms, and pathify() rewrites those links to the real address after each draw. */
-const VIEW_PATH = { home: '/', dash: '/dashboard', macro: '/macro', news: '/news', earn: '/earnings', screen: '/screener', watch: '/watchlist', portfolio: '/portfolio', analysis: '/analysis', models: '/models', options: '/options', disclaimer: '/disclaimer' };
+const VIEW_PATH = { home: '/', dash: '/dashboard', macro: '/macro', news: '/news', earn: '/earnings', screen: '/screener', watch: '/watchlist', portfolio: '/portfolio', analysis: '/analysis', models: '/models', options: '/options', compare: '/compare', disclaimer: '/disclaimer' };
 const PATH_VIEW = Object.fromEntries(Object.entries(VIEW_PATH).map(([v, p]) => [p, v]));
 function internalRoute(href) {
   if (!href) return null;
@@ -292,13 +294,14 @@ function routeNeeds(view, arg) {
   if (view === 'screen') return sections(['shorts']);
   if (view === 'analysis') {
     const sym = canonicalSymbol(arg || S.sym);
-    return loadCompany(dataGet, sym, D).then(() => Promise.all([loadQuotes(dataGet, D.full[sym]?.peers || [], D), ...[sym, 'SPY'].map((s) => loadBars(dataGet, s, barsFor(S.range), D))]));
+    return loadCompany(dataGet, sym, D).then(() => Promise.all([loadQuotes(dataGet, D.full[sym]?.peers || [], D), ...[sym, 'SPY'].map((s) => loadBars(dataGet, s, barsFor(S.range), D)), loadBars(dataGet, sym, '3M', D)]));
   }
   if (view === 'models') {
     const p = parseModelArg(arg, Object.keys(T)), sym = canonicalSymbol(p.sym || S.msym);
     return loadCompany(dataGet, sym, D).then(() => modelExtras(p.tool || S.mtool, sym));
   }
   if (view === 'options') { const sym = canonicalSymbol(arg || S.osym); return loadCompany(dataGet, sym, D).then(() => loadBars(dataGet, sym, '1Y', D)); }
+  if (view === 'compare') return compareNeeds(compareSyms(arg));
   if (view === 'news' && arg && arg !== 'saved') return loadNews(dataGet, canonicalSymbol(arg), D);
   if (view === 'watch' || view === 'portfolio') return ensureSymbols(savedSymbols(view));
   // The overview lists the watchlist too: fetch full quotes for any ticker that only has a price so far.
@@ -388,14 +391,19 @@ function flashPanel(code) {
 }
 
 /* ---------- command line ---------- */
-const CMD_VIEW = { OVERVIEW:'home', MARKETS:'dash', COMPANY:'analysis', HOME: 'home', DASH: 'dash', DASHBOARD: 'dash', ANALYSIS: 'analysis', MODELS: 'models', MODEL: 'models', SCREEN: 'screen', SCREENER: 'screen', EARN: 'earn', EARNINGS: 'earn', OPTIONS: 'options', OPT: 'options', WATCH: 'watch', WATCHLIST: 'watch', MACRO: 'macro', NEWS: 'news', PORTFOLIO: 'portfolio', PORT: 'portfolio' };
+const CMD_VIEW = { COMPARE: 'compare', OVERVIEW:'home', MARKETS:'dash', COMPANY:'analysis', HOME: 'home', DASH: 'dash', DASHBOARD: 'dash', ANALYSIS: 'analysis', MODELS: 'models', MODEL: 'models', SCREEN: 'screen', SCREENER: 'screen', EARN: 'earn', EARNINGS: 'earn', OPTIONS: 'options', OPT: 'options', WATCH: 'watch', WATCHLIST: 'watch', MACRO: 'macro', NEWS: 'news', PORTFOLIO: 'portfolio', PORT: 'portfolio' };
 const CMD_TOOL = { MASTER: 'master', DCF: 'dcf', EPS: 'eps', LBO: 'lbo', COMPS: 'comps', COMP: 'comps', '3S': 'stmt', '3STMT': 'stmt', STMT: 'stmt', MA: 'ma', 'M&A': 'ma' };
 const CMD_PANEL = { GP: 'GP', CHART: 'GP', DES: 'DES', KEY: 'KEY', ANR: 'ANR', SIG: 'SIG', FA: 'FA', BAL: 'BAL', EE: 'EE', COMP: 'COMP' };
 const SAMPLE_LIST = FULLS.join(', ');
 function runCommand(text) {
   const t = text.trim().toUpperCase().replace(/\s+/g, ' ');
   if (!t) return { ok: false, msg: '' };
-  const [first, b] = t.split(' ');
+  const words = t.split(' ');
+  if (words[0] === 'COMPARE' || words.includes('VS')) {
+    go('compare', compareList(words.filter((w) => w !== 'COMPARE' && w !== 'VS').map(canonicalSymbol).join(',')).join(','));
+    return { ok: true, msg: '' };
+  }
+  const [first, b] = words;
   const a = canonicalSymbol(first);
   if (a === 'HELP' || a === '?') { showHelp(); return { ok: true, msg: '' }; }
   if (CMD_VIEW[a]) {
@@ -438,7 +446,7 @@ function isCommandText(t) {
   const [a, b] = t.split(/\s+/);
   // Only some workspaces take a ticker: "Home Depot" is a company, "NEWS NVDA" is a command.
   const workspace = CMD_VIEW[a] && (!b || ['analysis', 'models', 'options', 'news'].includes(CMD_VIEW[a]));
-  return !!(a === 'HELP' || a === '?' || workspace || (!b && CMD_TOOL[a]) || (b && (CMD_TOOL[b] || CMD_PANEL[b] || ['NEWS', 'OPT', 'OPTIONS'].includes(b) || symOk(a))));
+  return !!(a === 'HELP' || a === '?' || a === 'COMPARE' || / VS /.test(t) || workspace || (!b && CMD_TOOL[a]) || (b && (CMD_TOOL[b] || CMD_PANEL[b] || ['NEWS', 'OPT', 'OPTIONS'].includes(b) || symOk(a))));
 }
 // Companies the live search found for the text being typed (any listed ticker or company name, not only the ones already loaded).
 const SEARCH = { q: '', rows: [] };
@@ -602,6 +610,7 @@ function boot() {
     }
     if (t.id === 'themebtn') { setTheme(S.theme === 'dark' ? 'light' : 'dark', true); if (S.themeSet) { const u = new URL(location.href); u.searchParams.set('theme', S.theme); history.replaceState(null, '', u.pathname + u.search); } return; }
     if (t.id === 'helpbtn') { showHelp(); return; }
+    if (t.dataset.csv) { const make = CSV[t.dataset.csv]; if (make) downloadCsv(...make()); return; }
     if (t.id === 'acctbtn') { acctClick(); return; }
     if (t.dataset.foot) { showFoot(t.dataset.foot); return; }
     if (t.dataset.dlg != null) { const d = $('#dlg'); const a = d && d._actions[+t.dataset.dlg]; if (a) a.fn(); return; }

@@ -420,3 +420,10 @@ html[data-layout=pro][data-theme=light]{--bg:#eef1f6;--panel2:#f5f7fb;--line2:#d
 #etable .tbl th:nth-child(2),#etable .tbl td:nth-child(2){text-align:left}
 @media(max-width:520px){#etable .tbl th:nth-child(2),#etable .tbl td:nth-child(2){display:none}}
 @media(max-width:520px){#etable .tbl th,#etable .tbl td{padding-left:7px;padding-right:7px}}
+
+/* research rows: a label with what it means under it, and the figure on the right */
+.sig.two{grid-template-columns:minmax(0,1fr) auto}
+.sig.two small{display:block;color:var(--ink3);font-size:10.5px}
+
+/* insider table: its three text columns read from the left, heading included */
+[data-p=ins] .tbl th:nth-child(-n+4):not(:first-child){text-align:left}

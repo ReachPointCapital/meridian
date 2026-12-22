@@ -218,4 +218,26 @@ function fillEstimates(rows, bySymbol) {
   });
 }
 
-module.exports = { recurringEstimates, fomcEvents, earningsSymbols, mapFmpEarnings, parseEdgarName, buildIpoRows, newYorkDay, nextReport, quoteEarningsRows, mergeEarnings, needingEstimates, fillEstimates };
+// ── cost limits ──
+// The look-ups behind the calendar are the same for every date range, so they are done once per period however the
+// range is varied. Callers arriving while one runs share it; a failure is not remembered.
+function memo(fn, ttlMs, now = Date.now) {
+  let at = -Infinity; let value; let running;
+  return () => {
+    if (now() - at < ttlMs) return Promise.resolve(value);
+    if (!running) running = fn().then((v) => { value = v; at = now(); return v; }).finally(() => { running = undefined; });
+    return running;
+  };
+}
+
+// The range asked for, held to what the calendar can answer: recent results and about a quarter ahead.
+const BACK_DAYS = 60;
+const AHEAD_DAYS = 130;
+function clampRange(from, to, today) {
+  const plus = (days) => iso(new Date(Date.parse(`${today}T00:00:00Z`) + days * 86400000));
+  const low = plus(-BACK_DAYS); const high = plus(AHEAD_DAYS);
+  const held = (d) => (d < low ? low : d > high ? high : d);
+  return [held(from || today), held(to || plus(14))];
+}
+
+module.exports = { recurringEstimates, fomcEvents, earningsSymbols, mapFmpEarnings, parseEdgarName, buildIpoRows, newYorkDay, nextReport, quoteEarningsRows, mergeEarnings, needingEstimates, fillEstimates, memo, clampRange };

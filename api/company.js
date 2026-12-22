@@ -1,8 +1,8 @@
 const { getCached, setCached } = require('./_cache');
 const { FMP_KEY, FMP_BASE } = require('./_helpers');
-const { yahooFullAnalysis, yahooAnalyst, yahooProfile, yahooEarnings, getQuoteMap } = require('./_yahoo');
+const { yahooFullAnalysis, yahooAnalyst, yahooProfile, yahooEarnings, getQuoteMap, yahooExtras } = require('./_yahoo');
 const { yf: yahooFinance } = require('./_yf');
-const { earningsSymbols, mapFmpEarnings, newYorkDay, quoteEarningsRows, mergeEarnings, needingEstimates, fillEstimates } = require('./_calendar');
+const { earningsSymbols, mapFmpEarnings, newYorkDay, quoteEarningsRows, mergeEarnings, needingEstimates, fillEstimates, memo, clampRange } = require('./_calendar');
 const { HEATMAP_SYMBOLS } = require('./_heatmap');
 const { withApi, redactUrl } = require('./_api');
 
@@ -11,9 +11,9 @@ const isoDate = (d) => d.toISOString().slice(0, 10);
 const warn = (label, e) => console.warn(`[company] ${label}: ${redactUrl((e && e.message) || e)}`);
 
 // Seconds, used both in memory and as the CDN s-maxage.
-const TTL = { analysis: 3600, analyst: 3600, profile: 86400, earnings: 21600, earningshistory: 3600, shorts: 3600 };
+const TTL = { analysis: 3600, analyst: 3600, profile: 86400, earnings: 21600, earningshistory: 3600, shorts: 3600, extras: 21600 };
 
-// ── per-symbol lookups: analysis, analyst, earningshistory ──
+// ── per-symbol lookups: analysis, analyst, earningshistory, extras ──
 // A loader resolves to the data, or null when the symbol does not exist.
 const SYMBOL_LOADERS = new Map([
   ['analysis', async (symbol) => {
@@ -22,6 +22,7 @@ const SYMBOL_LOADERS = new Map([
   }],
   ['analyst', yahooAnalyst],
   ['earningshistory', yahooEarnings],
+  ['extras', yahooExtras],
 ]);
 
 async function forSymbol(type, req, res) {
@@ -94,26 +95,33 @@ async function fmpEarnings(from, to) {
 // Forecasts for the soonest reports that have none. A slow feed costs the forecasts, never the calendar.
 const ESTIMATE_LOOKUPS = 60;
 const ESTIMATE_BUDGET_MS = 3000;
+async function companyForecast(symbol) {
+  const key = `earnings_est_${symbol}`;
+  const kept = getCached(key);
+  if (kept) return kept;
+  const entry = (await yahooFinance.quoteSummary(symbol, { modules: ['calendarEvents'] }))?.calendarEvents?.earnings || {};
+  setCached(key, entry, TTL.earnings);
+  return entry;
+}
 async function withEstimates(rows, today) {
   const symbols = needingEstimates(rows, today, ESTIMATE_LOOKUPS);
   let timer;
   const found = await Promise.race([
-    Promise.allSettled(symbols.map((s) => yahooFinance.quoteSummary(s, { modules: ['calendarEvents'] }))),
+    Promise.allSettled(symbols.map(companyForecast)),
     new Promise((done) => { timer = setTimeout(() => done([]), ESTIMATE_BUDGET_MS); }),
   ]);
   clearTimeout(timer);
   const bySymbol = new Map();
-  found.forEach((r, i) => {
-    const entry = r.status === 'fulfilled' ? r.value?.calendarEvents?.earnings : null;
-    if (entry) bySymbol.set(symbols[i], entry);
-  });
+  found.forEach((r, i) => { if (r.status === 'fulfilled') bySymbol.set(symbols[i], r.value); });
   return fillEstimates(rows, bySymbol);
 }
 
+// The large companies' quotes are the same whatever range is asked for.
+const largeQuotes = memo(() => getQuoteMap(HEATMAP_SYMBOLS), 30 * 60 * 1000);
+
 async function earnings(req, res) {
   const today = new Date();
-  const from = req.query.from || isoDate(today);
-  const to = req.query.to || isoDate(new Date(today.getTime() + 14 * DAY));
+  const [from, to] = clampRange(req.query.from, req.query.to, newYorkDay(today));
   const cacheKey = `earnings_${from}_${to}`;
   const cached = getCached(cacheKey);
   if (cached) return res.json(cached);
@@ -124,10 +132,12 @@ async function earnings(req, res) {
   } catch (e) {
     warn('earnings (FMP)', e);
   }
-  // One batched look-up names the listed companies and gives the next report date of the large ones.
+  // The large companies' quotes give their next report dates; the listed companies outside them only need names.
   const wanted = new Set(earningsSymbols(listed));
-  const quotes = await getQuoteMap([...new Set([...wanted, ...HEATMAP_SYMBOLS])]).catch((e) => { warn('earnings quotes (Yahoo)', e); return new Map(); });
-  const names = new Map([...quotes].map(([symbol, q]) => [symbol, { name: q.longName || q.shortName || symbol, marketCap: q.marketCap ?? null }]));
+  const others = [...wanted].filter((s) => !HEATMAP_SYMBOLS.includes(s));
+  const lookUp = (p) => p.catch((e) => { warn('earnings quotes (Yahoo)', e); return new Map(); });
+  const [quotes, extra] = await Promise.all([lookUp(largeQuotes()), others.length ? lookUp(getQuoteMap(others)) : new Map()]);
+  const names = new Map([...quotes, ...extra].map(([symbol, q]) => [symbol, { name: q.longName || q.shortName || symbol, marketCap: q.marketCap ?? null }]));
   const calendar = mapFmpEarnings(listed.filter((r) => wanted.has(r.symbol)), names);
   const large = HEATMAP_SYMBOLS.map((s) => quotes.get(s)).filter(Boolean);
   const merged = mergeEarnings(calendar, quoteEarningsRows(large, { from, to, today: newYorkDay(today) }));

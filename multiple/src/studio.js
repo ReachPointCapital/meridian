@@ -36,10 +36,10 @@ function icon(id,size=18){
 const mark = `/*MARK*/`, lightMark = `/*MARKLIGHT*/`;
 const menuGroups = [
   ['Explore',[['home','Overview'],['dash','Global markets'],['macro','Macro'],['news','News'],['earn','Earnings']]],
-  ['Research',[['analysis','Company'],['screen','Screener'],['models','Models'],['options','Options']]],
+  ['Research',[['analysis','Company'],['compare','Compare'],['screen','Screener'],['models','Models'],['options','Options']]],
   ['Personal',[['watch','Watchlist'],['portfolio','Portfolio']]]
 ];
-const titles = {notfound:'Page not found',disclaimer:'Disclaimer',home:'Market overview',dash:'Global markets',macro:'Macro indicators',news:'Market news',earn:'Earnings calendar',analysis:'Company research',screen:'Stock screener',models:'Valuation models',options:'Options pricer',watch:'Watchlist',portfolio:'Portfolio'};
+const titles = {notfound:'Page not found',disclaimer:'Disclaimer',home:'Market overview',dash:'Global markets',macro:'Macro indicators',news:'Market news',earn:'Earnings calendar',analysis:'Company research',compare:'Compare companies',screen:'Stock screener',models:'Valuation models',options:'Options pricer',watch:'Watchlist',portfolio:'Portfolio'};
 // The date and time the numbers on screen were fetched; updateClock() runs after every load or refresh.
 let snapDate, snapTime;
 function updateClock() {
@@ -161,6 +161,11 @@ function badge(sym){
   return `<span class="badgebox" aria-hidden="true">${glyph?`<svg viewBox="0 0 24 24">${glyph}</svg>`:esc(sym.slice(0,2))}</span>`;
 }
 function bookmarkLabel(on){return `${icon(on?'saved':'watch',16)}${on?'Watching':'Watch'}`}
+// A file made here in the browser and saved by it; nothing is sent anywhere.
+function downloadCsv(name,rows){
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([toCsv(rows)],{type:'text/csv;charset=utf-8'}));a.download=name+'.csv';
+ document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
 // When the company next reports, where the quote says. An unconfirmed date is marked as an estimate.
 function nextReportMetric(Q){
  const next=Q.nextEarnings;if(!next)return [];
@@ -171,7 +176,7 @@ function companyHeader(C){
  const {sym,Q,PR}=C, saved=store.get('watch',WATCH_DEFAULT).includes(sym);
  return `<section class="sheet firm">
    <div class="firmhead">${badge(sym)}<div><h2>${esc(PR.companyName||Q.name)} <em>${esc(sym)}</em></h2><span>${[Q.exchange,PR.sector,PR.industry].filter(Boolean).map(esc).join(' · ')}</span></div>
-   <div class="firmactions"><a class="action" href="#portfolio-${sym.toLowerCase()}">Add position</a><a class="action" href="#options-${sym.toLowerCase()}">Options</a><button class="action" data-bookmark="${esc(sym)}" aria-pressed="${saved}">${bookmarkLabel(saved)}</button>${C.full&&C.INC.length?`<a class="action primary" href="#models-dcf-${sym}">Open DCF ${icon('right',15)}</a>`:''}</div></div>
+   <div class="firmactions"><a class="action" href="#portfolio-${sym.toLowerCase()}">Add position</a><a class="action" href="#options-${sym.toLowerCase()}">Options</a><a class="action" href="#compare-${sym.toLowerCase()}">Compare</a><button class="action" data-bookmark="${esc(sym)}" aria-pressed="${saved}">${bookmarkLabel(saved)}</button>${C.full&&C.INC.length?`<a class="action primary" href="#models-dcf-${sym}">Open DCF ${icon('right',15)}</a>`:''}</div></div>
    <div class="metrics"><div><b>${px(Q.price)}</b><span class="${cl(Q.change)}">${sg(Q.change)} (${sg(Q.changesPercentage,2,'%')})</span></div>
    ${[['Market cap',big(Q.marketCap)],['P/E ratio',nf(Q.pe)],['Forward P/E',nf(Q.forwardPE)],['Volume',vol(Q.volume)],['52-week range',nf(Q.yearLow)+' – '+nf(Q.yearHigh)],...nextReportMetric(Q)].map(([k,v])=>`<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
  </section>`;

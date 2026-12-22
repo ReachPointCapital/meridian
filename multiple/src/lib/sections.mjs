@@ -41,10 +41,15 @@ export function mergeInto(D, partial) {
   return D;
 }
 
+// Symbols are put into addresses and markup, so a row whose symbol is not shaped like a ticker is left out.
+const TICKER_SHAPE = /^[A-Z0-9^][A-Z0-9.\-=^]{0,14}$/i;
+const tickerRows = (rows) => (Array.isArray(rows) ? rows.filter((r) => { const s = r && (r.symbol || r.ticker); return !s || TICKER_SHAPE.test(s); }) : rows);
+
 // Quotes from every list are brought to one price per ticker, so a number never differs between two panels.
 export function finalize(D) {
   const out = unifyQuotes(D);
-  for (const k of ['quotes', 'heat', 'losers', 'gainers', 'actives', 'shorts', 'globalIndices']) D[k] = out[k];
+  for (const k of ['quotes', 'heat', 'losers', 'gainers', 'actives', 'shorts', 'globalIndices']) D[k] = tickerRows(out[k]);
+  for (const k of ['crypto', 'forex', 'commodities', 'earnings', 'ipos', 'idx', 'macro']) D[k] = tickerRows(D[k]);
   return D;
 }
 
@@ -244,5 +249,14 @@ export async function loadFinancials(get, sym, D) {
   if (D.fin[s]) return { state: 'fresh' };
   const r = await get(url('/api/financials', { symbol: s, type: 'all' }), { ttlMs: 60 * MIN });
   if (usable(r) && r.value) D.fin[s] = r.value;
+  return { state: r.state, error: r.error };
+}
+
+// Dividends, ownership, short interest and insider trades for one company.
+export async function loadExtras(get, sym, D) {
+  const s = sym.toUpperCase();
+  if ((D.extras || (D.extras = {}))[s]) return { state: 'fresh' };
+  const r = await get(url('/api/company', { type: 'extras', symbol: s }), { ttlMs: 60 * MIN });
+  if (usable(r) && r.value) D.extras[s] = r.value;
   return { state: r.state, error: r.error };
 }

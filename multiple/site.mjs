@@ -80,6 +80,13 @@ export const PAGES = [
     intro: 'Enter a strike, expiry and volatility, or start from the company’s own recent volatility, to price an option and read its Greeks.',
   },
   {
+    path: '/compare', nav: 'Compare', key: 'compare',
+    title: 'Compare companies — valuation and margins | multiple',
+    description: 'Put up to four companies side by side: price change over a year, market value, price to earnings, growth, margins and debt.',
+    h1: 'Compare companies',
+    intro: 'Choose up to four tickers to compare their valuation, growth, margins and a year of price change.',
+  },
+  {
     path: '/disclaimer', nav: 'Disclaimer', key: 'disclaimer',
     title: 'Disclaimer and data sources | multiple',
     description: 'multiple is for information only. It is not investment, legal or tax advice. Read how the data is sourced and how the models work.',

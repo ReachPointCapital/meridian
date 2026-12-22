@@ -164,9 +164,9 @@ function treasuryPane(){
 function eventPane(){
  const earnings=terminal.events==='earnings';
  const ev=earnings?D.earnings.filter(q=>q.date>=TODAY).slice(0,8):D.calendar.slice(0,8);
- const none=`<tr><td colspan="3" class="mut">${earnings?(terminal.loadingEarnings?'Loading…':'No upcoming reports are listed yet.'):'No events are listed.'}</td></tr>`;
+ const none=`<tr><td colspan="3" class="mut">${earnings?(terminal.loadingEarnings?'Loading…':'No upcoming reports are listed yet.'):LIVE.status.calendar?'No events are listed.':'Loading…'}</td></tr>`;
  const tools=segments([['macro','Economy'],['earnings','Earnings']],terminal.events,'events','Calendar type');
- return `<section class="sheet events">${headPro('Calendar',tools)}<table class="dtable"><thead><tr><th>${earnings?'Report':'Est. date'}</th><th>${earnings?'Ticker':'US event'}</th><th>${earnings?'Est. EPS':'Impact'}</th></tr></thead><tbody>${ev.map(r=>`<tr><td>${dDay(r.date,{month:'short',day:'numeric'})}${earnings&&r.estimated?' <span class="mut" title="Date not confirmed">est.</span>':''}</td><td>${earnings?tk(r.symbol):esc(r.event.replace(' (est.)',''))}</td><td>${earnings?(r.epsEstimate==null?'—':px(r.epsEstimate)):`<span class="impact ${r.impact}">${esc(r.impact)}</span>`}</td></tr>`).join('')||none}</tbody></table></section>`;
+ return `<section class="sheet events">${headPro('Calendar',tools)}<table class="dtable"><thead><tr><th>${earnings?'Report':'Est. date'}</th><th>${earnings?'Ticker':'US event'}</th><th>${earnings?'Est. EPS':'Impact'}</th></tr></thead><tbody>${ev.map(r=>`<tr><td>${dDay(r.date,{month:'short',day:'numeric'})}${earnings&&r.estimated?' <span class="mut" title="Date not confirmed">est.</span>':''}</td><td>${earnings?tk(r.symbol):esc(r.event.replace(' (est.)',''))}</td><td>${earnings?(r.epsEstimate==null?'—':px(r.epsEstimate)):`<span class="impact ${esc(r.impact)}">${esc(r.impact)}</span>`}</td></tr>`).join('')||none}</tbody></table></section>`;
 }
 function wirePane(){
  const cur=terminal.filter,items=(cur==='ALL'?D.news.ALL:D.news[cur]||[]).slice(0,9);
