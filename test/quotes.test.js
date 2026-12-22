@@ -78,3 +78,12 @@ test('getQuoteMap indexes quotes by symbol; unknown symbols are simply absent', 
   assert.deepEqual([...map.keys()].sort(), ['T0', 'T2']);
   assert.equal(map.get('T0').regularMarketPrice, 1);
 });
+
+test('mapQuote carries the next report date when the company has one ahead', () => {
+  const soon = new Date(Date.now() + 20 * 86400000);
+  const q = mapQuote({ ...raw, earningsTimestampStart: soon, isEarningsDateEstimate: true });
+  assert.match(q.nextEarnings.date, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(q.nextEarnings.estimated, true);
+  assert.equal(mapQuote(raw).nextEarnings, undefined);
+  assert.equal(mapQuote({ ...raw, earningsTimestampStart: new Date('2020-01-01') }).nextEarnings, undefined);
+});

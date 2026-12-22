@@ -119,3 +119,15 @@ test('batch history becomes sparklines, day numbers and base prices keyed by sym
   assert.deepEqual(out, { spark: { AAPL: [1, 2] }, sparkDays: { AAPL: [100, 101] }, base: { AAPL: [1, 1, 1, 1] } });
   assert.deepEqual(adaptHistory(null), { spark: {}, sparkDays: {}, base: {} });
 });
+
+test('a reported result and an unconfirmed date survive the adapter', () => {
+  const [a, b] = adaptEarnings([
+    { symbol: 'NKE', date: '2026-12-17', epsEstimate: 0.6, epsActual: 0.78, revenueActual: 12, estimated: false },
+    { symbol: 'JPM', date: '2027-01-14', epsEstimate: null, epsActual: null, estimated: true },
+  ]);
+  assert.equal(a.epsActual, 0.78);
+  assert.equal(a.revenueActual, 12);
+  assert.ok(!('estimated' in a));
+  assert.equal(b.estimated, true);
+  assert.ok(!('epsActual' in b));
+});

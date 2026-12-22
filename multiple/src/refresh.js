@@ -20,8 +20,12 @@ async function refreshData() {
     await loadSections(dataGet, REFRESH_SECTIONS, { ...LIVE.ctx, today: etDate(), watch: symbolsInUse(), movers: [], staticHistory: [] }, D);
     REFRESH.last = Date.now();
     refreshDerived(); syncMarkets(); updateClock(); applyLayout();
+    // Today's and this week's prices go out of date: drop them, and reload the one on screen.
+    for (const ranges of Object.values(D.bars)) { delete ranges['1D']; delete ranges['1W']; }
+    if (S.view === 'analysis' && intraday(S.range) && !$('#dlg')) await withBars([S.sym], S.range, () => VIEWS.analysis.redo());
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
-    if (REDRAW_VIEWS.includes(S.view) && !$('#dlg') && !typing) {
+    // Not over a dialog, a box being typed in, or a chart someone has opened full screen.
+    if (REDRAW_VIEWS.includes(S.view) && !$('#dlg') && !typing && !S.expanded) {
       const y = window.scrollY; await renderRoute(); window.scrollTo(0, y);
     }
   } catch (e) { console.error('refresh', e); }

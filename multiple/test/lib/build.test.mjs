@@ -121,3 +121,17 @@ test('a test build can point the account service at another address; the real bu
   assert.doesNotMatch(test, /https:\/\/reachpointcapital\.com\/tranche/);
   assert.match(test, /ACCOUNTS_URL = '\/tranche'/);
 });
+
+test('the app keeps each page’s own title after it starts, not a shorter one', async () => {
+  const { PAGES: SITE } = await import('../../site.mjs');
+  const js = bundleJs();
+  assert.match(js, /const PAGE_TITLES = \{/);
+  for (const page of SITE) assert.ok(js.includes(JSON.stringify(page.title)), page.path);
+});
+
+test('page copy only promises what that page shows', async () => {
+  const { PAGES: SITE } = await import('../../site.mjs');
+  const text = (path) => { const p = SITE.find((x) => x.path === path); return [p.title, p.description, p.intro].join(' ').toLowerCase(); };
+  for (const word of ['mover', 'sector', 'largest compan']) assert.ok(!text('/dashboard').includes(word), '/dashboard: ' + word);
+  assert.ok(!text('/macro').includes('money supply'));
+});

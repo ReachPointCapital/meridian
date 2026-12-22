@@ -15,7 +15,7 @@ export const PAGES = [
     h1: 'multiple',
     intro: 'A free market terminal by Reach Point Research, formerly Meridian. Follow the markets, research any listed company and test your own assumptions in valuation models.',
     features: [
-      feature('Dashboard', '/dashboard', 'indices, movers, sectors and yields'),
+      feature('Global markets', '/dashboard', 'world indices, rates, commodities, currencies and crypto'),
       feature('Company research', '/analysis', 'price history, financial statements and analyst views'),
       feature('Valuation models', '/models', 'DCF, LBO, comparable companies and scenarios'),
       feature('Earnings calendar', '/earnings', 'upcoming reports and past results'),
@@ -25,17 +25,17 @@ export const PAGES = [
   },
   {
     path: '/dashboard', nav: 'Dashboard', key: 'dashboard',
-    title: 'Market dashboard — indices, movers, sectors and yields | multiple',
-    description: 'Major indices, the biggest movers, sector performance, the Treasury yield curve and global markets on one page. Free to use.',
-    h1: 'Market dashboard',
-    intro: 'Indices, the largest companies by size, sector moves, Treasury yields, currencies, commodities and crypto, with the time each number was last updated.',
+    title: 'Global markets — indices, rates, commodities and currencies | multiple',
+    description: 'World indices, rates, commodities, currencies and crypto with performance charts, the Treasury yield curve and the economic calendar. Free to use.',
+    h1: 'Global markets',
+    intro: 'World indices, Treasury yields, currencies, commodities and crypto, compared over a month to five years.',
   },
   {
     path: '/macro', nav: 'Macro', key: 'macro',
     title: 'Macro — yield curve, central banks and economic releases | multiple',
     description: 'The Treasury yield curve, central bank policy rates, the economic calendar and recent data releases in one place.',
     h1: 'Macro',
-    intro: 'Rates, central banks, money supply and the latest economic releases.',
+    intro: 'Rates, central banks, new listings and the latest economic releases.',
   },
   {
     path: '/news', nav: 'News', key: 'news',

@@ -11,7 +11,7 @@ const last = (a) => a[a.length - 1];
 
 /* ---------- formatting (none of these can print NaN, undefined or Infinity) ---------- */
 const nf = (v, d = 2) => (v == null || !isFinite(v) ? '—' : Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }));
-const sg = (v, d = 2, suf = '') => (v == null || !isFinite(v) ? '—' : (v > 0 ? '+' : v < 0 && Number(Math.abs(v).toFixed(d)) !== 0 ? MIN : '') + Math.abs(v).toFixed(d) + suf);
+const sg = (v, d = 2, suf = '') => (v == null || !isFinite(v) ? '—' : (v > 0 ? '+' : v < 0 && Number(Math.abs(v).toFixed(d)) !== 0 ? MIN : '') + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }) + suf);
 const arrow = (v) => (v > 0 ? '▲' : v < 0 ? '▼' : '▬');
 const cl = (v) => (v > 0 ? 'up' : v < 0 ? 'down' : 'mut');
 const big = (v) => {
@@ -287,17 +287,22 @@ function navHref(id) {
 /* What a page needs beyond the first screen, loaded before it draws. Returns a promise, or null when it needs nothing. */
 function routeNeeds(view, arg) {
   const sections = (names) => loadSections(dataGet, names, LIVE.ctx, D);
-  if (view === 'macro') return sections(['centralBanks', 'releases', 'm2']);
+  if (view === 'macro') return sections(['centralBanks', 'releases', 'ipos']);
   if (view === 'earn') return Promise.all([sections(['earnings']), loadCompany(dataGet, ES.sym, D)]);
   if (view === 'screen') return sections(['shorts']);
   if (view === 'analysis') {
-    const sym = (arg || S.sym).toUpperCase();
+    const sym = canonicalSymbol(arg || S.sym);
     return loadCompany(dataGet, sym, D).then(() => Promise.all([loadQuotes(dataGet, D.full[sym]?.peers || [], D), ...[sym, 'SPY'].map((s) => loadBars(dataGet, s, barsFor(S.range), D))]));
   }
-  if (view === 'models') return loadCompany(dataGet, parseModelArg(arg, Object.keys(T)).sym || S.msym, D);
-  if (view === 'options') { const sym = (arg || S.osym).toUpperCase(); return loadCompany(dataGet, sym, D).then(() => loadBars(dataGet, sym, '1Y', D)); }
-  if (view === 'news' && arg) return loadCompany(dataGet, arg.toUpperCase(), D);
+  if (view === 'models') {
+    const p = parseModelArg(arg, Object.keys(T)), sym = canonicalSymbol(p.sym || S.msym);
+    return loadCompany(dataGet, sym, D).then(() => modelExtras(p.tool || S.mtool, sym));
+  }
+  if (view === 'options') { const sym = canonicalSymbol(arg || S.osym); return loadCompany(dataGet, sym, D).then(() => loadBars(dataGet, sym, '1Y', D)); }
+  if (view === 'news' && arg && arg !== 'saved') return loadNews(dataGet, canonicalSymbol(arg), D);
   if (view === 'watch' || view === 'portfolio') return ensureSymbols(savedSymbols(view));
+  // The overview lists the watchlist too: fetch full quotes for any ticker that only has a price so far.
+  if (view === 'home') { const list = store.get('watch', WATCH_DEFAULT); if (list.some(needsQuote)) return ensureSymbols(list); }
   return null;
 }
 // Symbols a personal page lists: the watchlist, or portfolio holdings plus the watchlist.
@@ -305,16 +310,19 @@ function savedSymbols(view) {
   const watch = store.get('watch', WATCH_DEFAULT);
   return view === 'portfolio' ? [...new Set([...store.get('port', []).map((h) => h.s), ...watch])] : watch;
 }
+// A symbol seen only in a list (heat map, movers) has a price but no range, volume or history yet.
+const needsQuote = (s) => s[0] !== '^' && !D.full[s] && !D.quotes.some((q) => q.symbol === s);
 // Quotes and short price history for symbols the page does not hold yet.
 async function ensureSymbols(symbols) {
-  const fresh = symbols.filter((s) => !QUOTE[s]);
+  const fresh = symbols.filter(needsQuote);
   if (!fresh.length) return;
   await loadQuotes(dataGet, fresh, D);
   await loadSections(dataGet, ['history'], { ...LIVE.ctx, watch: fresh, staticHistory: [], movers: [] }, D);
 }
 // The tab title, canonical address and search-engine rule follow the page that is showing.
 function setHead(view, arg) {
-  document.title = titles[view] + (view === 'analysis' && arg ? ' · ' + arg.toUpperCase() : '') + ' • ' + BRAND;
+  // The bare address keeps the title written for it; a company or a tool adds its name.
+  document.title = view === 'analysis' && arg ? titles[view] + ' · ' + arg.toUpperCase() + ' • ' + BRAND : PAGE_TITLES[view] || titles[view] + ' • ' + BRAND;
   const canon = document.querySelector('link[rel="canonical"]'); if (canon) canon.href = location.origin + hrefFor(view === 'notfound' ? 'home' : view, view === 'notfound' ? '' : arg);
   const robots = document.querySelector('meta[name="robots"]'); if (robots) robots.content = ['watch', 'portfolio', 'notfound'].includes(view) ? 'noindex, nofollow' : 'index, follow, max-image-preview:large, max-snippet:-1';
 }
@@ -333,6 +341,11 @@ const loadingScreen = (label) => `<div class="loading" role="status" aria-live="
 let ROUTE_SEQ = 0;
 async function renderRoute() {
   const r = parseHash();
+  // BRK.B and the like move to the address the feed (and the canonical link) use.
+  if (['analysis', 'options', 'news'].includes(r.view) && r.arg && canonicalSymbol(r.arg).toLowerCase() !== r.arg && canonicalSymbol(r.arg) !== r.arg.toUpperCase()) {
+    r.arg = canonicalSymbol(r.arg).toLowerCase();
+    history.replaceState(null, '', hrefFor(r.view, r.arg, r.theme));
+  }
   const seq = ++ROUTE_SEQ;
   if($('#dlg'))closeDialog();
   S.expanded = false; document.body.classList.remove('fullplot');
@@ -382,7 +395,8 @@ const SAMPLE_LIST = FULLS.join(', ');
 function runCommand(text) {
   const t = text.trim().toUpperCase().replace(/\s+/g, ' ');
   if (!t) return { ok: false, msg: '' };
-  const [a, b] = t.split(' ');
+  const [first, b] = t.split(' ');
+  const a = canonicalSymbol(first);
   if (a === 'HELP' || a === '?') { showHelp(); return { ok: true, msg: '' }; }
   if (CMD_VIEW[a]) {
     const v = CMD_VIEW[a];
@@ -419,6 +433,13 @@ function runCommand(text) {
   if (a.startsWith('^')) return { ok: false, msg: 'Index pages live on Dash. Try DASH, or a stock such as AAPL.' };
   return { ok: false, msg: `Unknown command "${text.trim()}". Try AAPL, AAPL DCF, SCREEN, NEWS or HELP.` };
 }
+// Text the command bar runs as it stands: a workspace or tool word, help, or a known ticker followed by something.
+function isCommandText(t) {
+  const [a, b] = t.split(/\s+/);
+  // Only some workspaces take a ticker: "Home Depot" is a company, "NEWS NVDA" is a command.
+  const workspace = CMD_VIEW[a] && (!b || ['analysis', 'models', 'options', 'news'].includes(CMD_VIEW[a]));
+  return !!(a === 'HELP' || a === '?' || workspace || (!b && CMD_TOOL[a]) || (b && (CMD_TOOL[b] || CMD_PANEL[b] || ['NEWS', 'OPT', 'OPTIONS'].includes(b) || symOk(a))));
+}
 // Companies the live search found for the text being typed (any listed ticker or company name, not only the ones already loaded).
 const SEARCH = { q: '', rows: [] };
 async function remoteSearch(q) {
@@ -431,7 +452,8 @@ function suggestions(text) {
   const out = [];
   const first = t.split(' ')[0];
   Object.keys(CMD_VIEW).filter((c) => c.indexOf(t) === 0 && ['DASHBOARD', 'MODEL', 'SCREENER', 'EARNINGS', 'WATCHLIST', 'PORT', 'OPT'].indexOf(c) < 0).forEach((c) => out.push([c, 'Open ' + c.charAt(0) + c.slice(1).toLowerCase()]));
-  lookupSymbols.filter((s) => s.indexOf(t) === 0 || (NAMES[s] || '').toUpperCase().indexOf(t) >= 0).sort((a,b)=>(b===t)-(a===t)||Number(b.startsWith(t))-Number(a.startsWith(t))).slice(0, 6).forEach((s) => out.push([s, NAMES[s]]));
+  const folded = foldName(t);
+  lookupSymbols.filter((s) => s.indexOf(t) === 0 || (folded && foldName(NAMES[s]).indexOf(folded) >= 0)).sort((a,b)=>(b===t)-(a===t)||Number(b.startsWith(t))-Number(a.startsWith(t))).slice(0, 6).forEach((s) => out.push([s, NAMES[s]]));
   if (symOk(first) && t.indexOf(' ') > 0) {
     const rest = t.split(' ').slice(1).join(' ');
     Object.keys(CMD_TOOL).filter((c) => MODELABLE.includes(first)&&c.indexOf(rest) === 0 && c !== 'COMP' && c !== 'STMT' && c !== '3STMT' && c !== 'M&A').forEach((c) => out.push([first + ' ' + c, c + ' model for ' + first]));
@@ -440,7 +462,7 @@ function suggestions(text) {
     ;(FULLS.includes(t)?['GP','DCF','NEWS']:hasPerf(t)?['GP','OPT']:['OPT']).forEach((c) => out.push([t + ' ' + c, c + ' for ' + t]));
   }
   if (SEARCH.q && SEARCH.q === t.toLowerCase()) {
-    for (const r of SEARCH.rows) if (!out.some((o) => o[0] === r.symbol)) out.push([r.symbol, [r.name, r.exchange].filter(Boolean).join(' · ')]);
+    for (const r of rankSearch(SEARCH.rows, t)) if (!out.some((o) => o[0] === r.symbol)) out.push([r.symbol, [r.name, r.exchange].filter(Boolean).join(' · ')]);
   }
   return out.slice(0, 9);
 }
@@ -453,11 +475,12 @@ function bindCommand() {
   const draw = () => {
     items = suggestions(input.value);
     const q = input.value.trim().toLowerCase();
-    if (q.length >= 2 && !q.includes(' ') && SEARCH.q !== q) {
+    if (q.length >= 2 && !isCommandText(q.toUpperCase()) && SEARCH.q !== q) {
       clearTimeout(searchTimer);
       searchTimer = setTimeout(async () => {
         const rows = await remoteSearch(q);
-        if (q === input.value.trim().toLowerCase()) { SEARCH.q = q; SEARCH.rows = rows; draw(); }
+        // Results that arrive after the person has moved on must not reopen the list.
+        if (q === input.value.trim().toLowerCase() && document.activeElement === input) { SEARCH.q = q; SEARCH.rows = rows; draw(); }
       }, 220);
     }
     if (!items.length) { hide(); return; }
@@ -470,14 +493,29 @@ function bindCommand() {
     hide();
     if (r.ok) { say(''); input.value = ''; input.blur(); const sc = document.getElementById('screen'); if (sc && !$('#dlg')) sc.focus({ preventScroll: true }); } else say(r.msg, true);
   };
+  // Enter on words that are not a ticker or a command: wait for the search, so a name opens the right company.
+  let entering = false;
+  const enter = async () => {
+    const typed = input.value, query = typed.trim().toUpperCase();
+    if (!query || isCommandText(query) || symOk(canonicalSymbol(query)) || extraQuotes.has(query)) { exec(typed); return; }
+    if (entering) return;
+    entering = true; say('Searching…');
+    const rows = await Promise.race([remoteSearch(query.toLowerCase()), new Promise((done) => setTimeout(() => done([]), 3000))]);
+    entering = false;
+    if (input.value !== typed) return; // they kept typing
+    say('');
+    const local = items.find((i) => foldName(NAMES[i[0]]).includes(foldName(query)));
+    const exact = rows.find((r) => r.symbol === query);
+    // With no answer from the search, something shaped like a ticker is opened as typed rather than guessed from names.
+    const guess = rows.length || query.length > 5 ? local : null;
+    exec(exact ? exact.symbol : guess ? guess[0] : pickMatch(rows, query) || typed);
+  };
   input.addEventListener('focus', draw);
   input.addEventListener('input', () => { sel = -1; say(''); draw(); });
   input.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (!items.length) return; e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; draw(); }
     else if (e.key === 'Escape') { hide(); say(''); input.value = ''; input.blur(); }
-    else if (e.key === 'Enter') { e.preventDefault(); const query = input.value.trim().toUpperCase();
-      const completion = items.find(i => (NAMES[i[0]] || i[1] || '').toUpperCase().includes(query));
-      exec(sel >= 0 && items[sel] ? items[sel][0] : (query && !symOk(query) && !extraQuotes.has(query) && !CMD_VIEW[query] && !CMD_TOOL[query] && completion ? completion[0] : input.value)); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (sel >= 0 && items[sel]) exec(items[sel][0]); else enter(); }
   });
   list.addEventListener('mousedown', (e) => { const li = e.target.closest('li'); if (li) { e.preventDefault(); exec(items[+li.dataset.i][0]); } });
   input.addEventListener('blur', () => setTimeout(hide, 120));
@@ -487,7 +525,7 @@ function bindCommand() {
 /* ---------- chart (analysis) ---------- */
 function chartSeries(C) {
   const pts = companyBars(C,S.range);
-  const spy=S.vs&&benchmark(pts,C.sym);
+  const spy=S.vs&&!intraday(S.range)&&benchmark(pts,C.sym);
   if (spy) {
     const b = pts[0].c, sb = spy[0];
     return { pts, main: pts.map((p) => (p.c / b - 1) * 100), cmp: spy.map((c) => (c / sb - 1) * 100), pctMode: true };
@@ -498,18 +536,22 @@ function drawChart(C) {
   const box = document.getElementById('cbox'); if (!box || !C.ch) return;
   const W = box.clientWidth, H = box.clientHeight; if (!W || !H) return;
   const { pts, main, cmp, pctMode } = chartSeries(C);
+  if (pts.length < 2) return;
+  const intra = intraday(S.range);
   const Q = C.Q, n = pts.length, pad = { l: 6, r: 50, t: 10, b: 20 }, volH = Math.round((H - pad.t - pad.b) * 0.16);
   const ph = H - pad.t - pad.b - volH - 4;
   let all = main.concat(cmp || []);
   const ref = [];
   if (!pctMode) [['50D', Q.priceAvg50, 'var(--s3)'], ['200D', Q.priceAvg200, 'var(--s2)']].forEach((r) => { const mn = Math.min(...main), mx = Math.max(...main); if (r[1] != null && r[1] >= mn * 0.97 && r[1] <= mx * 1.03) { ref.push(r); all = all.concat([r[1]]); } });
   let mn = Math.min(...all), mx = Math.max(...all); const sp = (mx - mn) || 1; mn -= sp * 0.05; mx += sp * 0.05;
-  const X = (i) => pad.l + (W - pad.l - pad.r) * (pts[i].t-pts[0].t)/(last(pts).t-pts[0].t), Y = (v) => pad.t + ph * (1 - (v - mn) / (mx - mn));
+  // Trading hours sit side by side (no nights or weekends); longer ranges are spaced by date.
+  const X = (i) => pad.l + (W - pad.l - pad.r) * (intra ? i / (n - 1) : (pts[i].t-pts[0].t)/(last(pts).t-pts[0].t)), Y = (v) => pad.t + ph * (1 - (v - mn) / (mx - mn));
   const vmax = Math.max(...pts.map((p) => p.v || 0)) || 1;
   let g = '';
   for (let k = 0; k <= 4; k++) { const v = mn + (mx - mn) * k / 4, y = Y(v); g += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y}" y2="${y}" stroke="var(--line)" stroke-width="1"/><text x="${W - pad.r + 5}" y="${y + 3.5}" fill="var(--ink3)" font-family="var(--mono)" font-size="10">${pctMode ? sg(v, 0, '%') : nf(v, v >= 100 ? 0 : 2)}</text>`; }
   const ticks = W<420?3:5;
-  for (let k = 0; k < ticks; k++) { const fraction=k/(ticks-1), stamp=pts[0].t+fraction*(last(pts).t-pts[0].t); g += `<text x="${pad.l+fraction*(W-pad.l-pad.r)}" y="${H - 5}" text-anchor="${k === 0 ? 'start' : k === ticks - 1 ? 'end' : 'middle'}" fill="var(--ink3)" font-family="var(--mono)" font-size="10">${dFmt(stamp, longRanges.includes(S.range) ? { month: 'short', year: '2-digit' } : { month: 'short', day: 'numeric' })}</text>`; }
+  const tickStyle = S.range === '1D' ? { hour: 'numeric', minute: '2-digit' } : longRanges.includes(S.range) ? { month: 'short', year: '2-digit' } : { month: 'short', day: 'numeric' };
+  for (let k = 0; k < ticks; k++) { const fraction=k/(ticks-1), stamp=intra?pts[Math.round(fraction*(n-1))].t:pts[0].t+fraction*(last(pts).t-pts[0].t); g += `<text x="${pad.l+fraction*(W-pad.l-pad.r)}" y="${H - 5}" text-anchor="${k === 0 ? 'start' : k === ticks - 1 ? 'end' : 'middle'}" fill="var(--ink3)" font-family="var(--mono)" font-size="10">${dFmt(stamp, tickStyle)}</text>`; }
   const bw = Math.max(1, (W - pad.l - pad.r) / n * 0.62);
   const vb = pts.map((p, i) => `<rect x="${(X(i) - bw / 2).toFixed(1)}" y="${(H - pad.b - (p.v || 0) / vmax * volH).toFixed(1)}" width="${bw.toFixed(1)}" height="${((p.v || 0) / vmax * volH).toFixed(1)}" fill="var(--ink3)" opacity=".35"/>`).join('');
   const line = (a) => a.map((v, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1)).join('');
@@ -522,7 +564,7 @@ function drawChart(C) {
   box.innerHTML = svg;
   document.getElementById('leg').innerHTML = `<span><i style="border-color:var(--s1)"></i>${C.sym}</span>` + (cmp ? '<span><i style="border-color:var(--s2)"></i>SPY (rebased)</span>' : '') + ref.map((r) => `<span><i class="d" style="border-color:${r[2]}"></i>${r[0]} avg ${nf(r[1])}</span>`).join('') + (pts.some(p=>p.v)?'<span class="mut">volume bars below</span>':'');
   const el = box.querySelector('svg'), cur = box.querySelector('#cur'), dot = box.querySelector('#dot'), ro = document.getElementById('readout');
-  const show = (i) => { i = Math.max(0, Math.min(n - 1, i)); S.idx = i; const x = X(i); cur.setAttribute('x1', x); cur.setAttribute('x2', x); cur.setAttribute('opacity', '1'); dot.setAttribute('cx', x); dot.setAttribute('cy', Y(main[i])); dot.setAttribute('opacity', '1'); const p = pts[i]; ro.textContent = `${dFmt(p.t, { month: 'short', day: 'numeric', year: 'numeric' })}  ·  ${pctMode ? C.sym + ' ' + sg(main[i], 1, '%') + '  ·  SPY ' + sg(cmp[i], 1, '%') : (p.quote?'latest ':'close ') + px(p.c)}  ·  vol ${vol(p.v)}`; };
+  const show = (i) => { i = Math.max(0, Math.min(n - 1, i)); S.idx = i; const x = X(i); cur.setAttribute('x1', x); cur.setAttribute('x2', x); cur.setAttribute('opacity', '1'); dot.setAttribute('cx', x); dot.setAttribute('cy', Y(main[i])); dot.setAttribute('opacity', '1'); const p = pts[i]; ro.textContent = `${dFmt(p.t, intra ? { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric', year: 'numeric' })}  ·  ${pctMode ? C.sym + ' ' + sg(main[i], 1, '%') + '  ·  SPY ' + sg(cmp[i], 1, '%') : (p.quote?'latest ':intra?'price ':'close ') + px(p.c)}  ·  vol ${vol(p.v)}`; };
   el.addEventListener('pointermove', (e) => { const r = el.getBoundingClientRect(), x = (e.clientX - r.left) * (W / r.width); show(pts.reduce((b,p,i)=>Math.abs(X(i)-x)<Math.abs(X(b)-x)?i:b,0)); });
   el.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); show((S.idx == null ? n - 1 : S.idx) + (e.key === 'ArrowLeft' ? -1 : 1)); } });
 }
@@ -563,12 +605,23 @@ function boot() {
     if (t.id === 'acctbtn') { acctClick(); return; }
     if (t.dataset.foot) { showFoot(t.dataset.foot); return; }
     if (t.dataset.dlg != null) { const d = $('#dlg'); const a = d && d._actions[+t.dataset.dlg]; if (a) a.fn(); return; }
-    if (t.dataset.range !== undefined) { S.range = t.dataset.range; if (VIEWS.analysis.redo) VIEWS.analysis.redo(); return; }
+    if (t.dataset.range !== undefined) {
+      const range = S.range = t.dataset.range, syms = intraday(range) ? [S.sym] : [S.sym, 'SPY'];
+      // Draw what is here at once, then again when this range's history has arrived.
+      if (syms.some((s) => !haveBars(s, range))) {
+        S.loadingRange = range;
+        withBars(syms, range, () => { if (S.loadingRange === range) S.loadingRange = ''; if (S.view === 'analysis' && S.range === range) VIEWS.analysis.redo(); });
+      }
+      VIEWS.analysis.redo();
+      return;
+    }
     if (t.hasAttribute('data-vs') && !t.disabled) { S.vs = !S.vs; if (VIEWS.analysis.redo) VIEWS.analysis.redo(); return; }
     const v = VIEWS[S.view]; if (v && v.click) v.click(t, e);
   });
   let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (VIEWS[S.view].resize) VIEWS[S.view].resize(); }, 80); });
   addEventListener('popstate', renderRoute);
+  // Lists redrawn in place write #view links; give them their real addresses, so opening one in a new tab works.
+  new MutationObserver(() => pathify(document.body)).observe(document.body, { childList: true, subtree: true });
   addEventListener('keydown', (e) => {
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
     if (e.key === 'Escape' && $('#dlg') && !$('#dlg').dataset.modal) { closeDialog(); return; }

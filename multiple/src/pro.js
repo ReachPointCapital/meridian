@@ -27,7 +27,7 @@ function bindPro(){
      terminal.density=b.dataset.density;store.set('layout',terminal.density);
      applyLayout();
      if(S.view==='home')renderRoute();
-     else {document.title=(isPro()?'multiple Pro • ':'multiple • ')+titles[S.view];VIEWS[S.view].resize?.()}
+     else VIEWS[S.view].resize?.();
    }
    if(b.dataset.tape)inspectMarket(b.dataset.tape);
  });
@@ -163,14 +163,16 @@ function treasuryPane(){
 }
 function eventPane(){
  const earnings=terminal.events==='earnings';
- const ev=earnings?D.earnings.filter(q=>q.date>=D.fetchedAt.slice(0,10)).slice(0,8):D.calendar.slice(0,8);
+ const ev=earnings?D.earnings.filter(q=>q.date>=TODAY).slice(0,8):D.calendar.slice(0,8);
+ const none=`<tr><td colspan="3" class="mut">${earnings?(terminal.loadingEarnings?'Loading…':'No upcoming reports are listed yet.'):'No events are listed.'}</td></tr>`;
  const tools=segments([['macro','Economy'],['earnings','Earnings']],terminal.events,'events','Calendar type');
- return `<section class="sheet events">${headPro('Calendar',tools)}<table class="dtable"><thead><tr><th>${earnings?'Report':'Est. date'}</th><th>${earnings?'Ticker':'US event'}</th><th>${earnings?'Est. EPS':'Impact'}</th></tr></thead><tbody>${ev.map(r=>`<tr><td>${dDay(r.date,{month:'short',day:'numeric'})}</td><td>${earnings?tk(r.symbol):esc(r.event.replace(' (est.)',''))}</td><td>${earnings?(r.epsEstimate==null?'—':px(r.epsEstimate)):`<span class="impact ${r.impact}">${esc(r.impact)}</span>`}</td></tr>`).join('')}</tbody></table></section>`;
+ return `<section class="sheet events">${headPro('Calendar',tools)}<table class="dtable"><thead><tr><th>${earnings?'Report':'Est. date'}</th><th>${earnings?'Ticker':'US event'}</th><th>${earnings?'Est. EPS':'Impact'}</th></tr></thead><tbody>${ev.map(r=>`<tr><td>${dDay(r.date,{month:'short',day:'numeric'})}${earnings&&r.estimated?' <span class="mut" title="Date not confirmed">est.</span>':''}</td><td>${earnings?tk(r.symbol):esc(r.event.replace(' (est.)',''))}</td><td>${earnings?(r.epsEstimate==null?'—':px(r.epsEstimate)):`<span class="impact ${r.impact}">${esc(r.impact)}</span>`}</td></tr>`).join('')||none}</tbody></table></section>`;
 }
 function wirePane(){
- const cur=terminal.filter,items=(D.news[cur]||D.news.ALL).slice(0,9);
+ const cur=terminal.filter,items=(cur==='ALL'?D.news.ALL:D.news[cur]||[]).slice(0,9);
+ const none=`<p class="note">${terminal.loadingNews===cur?'Loading…':'No recent headlines for '+esc(cur)+'.'}</p>`;
  return `<section class="sheet wirepane">${headPro('Headlines',segments(['ALL',...FULLS].map(s=>[s,s==='ALL'?'Market':s]),cur,'wire','Headline feed')+jumpPro(cur==='ALL'?'news':'news-'+cur,'Search news'))}
- <div class="stream">${items.map(n=>`<div><time>${dFmt(n.publishedDate,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'})}</time><strong>${esc(n.site)}</strong><span>${storyButton(n)}</span></div>`).join('')}</div></section>`;
+ <div class="stream">${items.map(n=>`<div><time>${dFmt(n.publishedDate,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'})}</time><strong>${esc(n.site)}</strong><span>${storyButton(n)}</span></div>`).join('')||none}</div></section>`;
 }
 function proOverview(){
  const hidden=store.get('hide',[]);
@@ -197,8 +199,24 @@ function proAction(t){
    if(d.movers){terminal.movers=d.movers;terminal.count=9}else terminal.count=terminal.count===9?D[terminal.movers].length:9;
    replace('#movers',proMovers(),d.movers?`[data-movers="${d.movers}"]`:'#moveall');
  }else if(d.book){terminal.book=d.book;replace('#crossbook',crossBook(),`[data-book="${d.book}"]`)}
- else if(d.events){terminal.events=d.events;replace('.events',eventPane(),`[data-events="${d.events}"]`)}
- else if(d.wire){terminal.filter=d.wire;replace('.wirepane',wirePane(),`[data-wire="${d.wire}"]`)}
+ else if(d.events){
+   terminal.events=d.events;
+   const draw=()=>replace('.events',eventPane(),`[data-events="${d.events}"]`);
+   if(d.events==='earnings'&&!D.earnings.length){
+     terminal.loadingEarnings=true;
+     loadSections(dataGet,['earnings'],LIVE.ctx,D).then(()=>{terminal.loadingEarnings=false;refreshDerived();if(S.view==='home'&&terminal.events==='earnings')draw()});
+   }
+   draw();
+ }
+ else if(d.wire){
+   terminal.filter=d.wire;
+   const draw=()=>replace('.wirepane',wirePane(),`[data-wire="${d.wire}"]`);
+   if(d.wire!=='ALL'&&!D.news[d.wire]){
+     terminal.loadingNews=d.wire;
+     loadNews(dataGet,d.wire,D).then(()=>{if(terminal.loadingNews===d.wire)terminal.loadingNews='';if(S.view==='home'&&terminal.filter===d.wire)draw()});
+   }
+   draw();
+ }
  else return false;
  return true;
 }

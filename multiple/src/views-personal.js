@@ -36,7 +36,7 @@ VIEWS.watch = {
   mount() {
     $('#wform').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const inp = $('#wsym'), list = store.get('watch', WATCH_DEFAULT), sym = normalizeSymbol(inp.value), say = (m, err) => { WS.msg = m; WS.err = err; const el = $('#wmsg'); el.textContent = m; el.style.color = err ? '' : 'var(--ink2)'; };
+      const inp = $('#wsym'), list = store.get('watch', WATCH_DEFAULT), sym = normalizeSymbol(canonicalSymbol(inp.value)), say = (m, err) => { WS.msg = m; WS.err = err; const el = $('#wmsg'); el.textContent = m; el.style.color = err ? '' : 'var(--ink2)'; };
       if (!inp.value.trim()) { say('Type a ticker symbol to add.', true); return; }
       if (!sym) { say('That is not a ticker symbol. Use letters and digits, such as AAPL or BRK.B.', true); return; }
       if (!symOk(sym)) { say(`Looking up ${sym}…`, false); await ensureSymbols([sym]); refreshDerived(); }
@@ -57,7 +57,7 @@ VIEWS.watch = {
 /* ---------- PORTFOLIO ---------- */
 const PS = { msg: '', err: false };
 function portfolioLabel(){
- if($('#save-warning'))return 'Session only';
+ if('port' in MEM)return 'Session only'; // the browser refused to store it
  return JSON.stringify(holdings())===JSON.stringify(PORT_SAMPLE)?'Sample holdings':'Local holdings';
 }
 function confirmReplace(title,body,action){
@@ -103,7 +103,7 @@ VIEWS.portfolio = {
     $('#pform').addEventListener('submit', async (e) => {
       e.preventDefault();
       const say = (m, err) => { PS.msg = m; const el = $('#pmsg'); el.textContent = m; el.style.color = err ? '' : 'var(--ink2)'; };
-      const sym = normalizeSymbol($('#psym').value), q = parseFieldText($('#pq').value), c = parseFieldText($('#pc').value);
+      const sym = normalizeSymbol(canonicalSymbol($('#psym').value)), q = parseFieldText($('#pq').value), c = parseFieldText($('#pc').value);
       if (!$('#psym').value.trim()) { say('Type a ticker symbol.', true); return; }
       if (!sym) { say('That is not a ticker symbol. Use letters and digits, such as AAPL.', true); return; }
       if (!symOk(sym)) { say(`Looking up ${sym}…`, false); await ensureSymbols([sym]); refreshDerived(); }
@@ -136,41 +136,57 @@ VIEWS.portfolio = {
 };
 
 /* ---------- EARN ---------- */
-const ES = { who: 'all', span: 'wk', sym: 'AAPL' };
+const ES = { who: 'all', span: 'wk', q: '', show: 60, sym: 'AAPL', picked: false };
+const EARN_SPANS = [['past', 'Reported'], ['wk', 'This week'], ['2wk', 'Two weeks'], ['all', 'Next 10 weeks']];
+const REPORT_TIME = { bmo: 'Before open', amc: 'After close' };
+const earnList = () => pickEarnings(D.earnings, { span: ES.span, who: ES.who, q: ES.q, watch: store.get('watch', WATCH_DEFAULT), today: TODAY });
 function earnTable() {
-  const wl = store.get('watch', WATCH_DEFAULT), end = ES.span === 'wk' ? plusDays(TODAY, 6) : ES.span === '2wk' ? plusDays(TODAY, 13) : '9999';
-  const rows = D.earnings.filter((e) => e.date <= end && (ES.who === 'all' || (ES.who === 'mega' ? (e.marketCap || 0) >= 1e11 : wl.indexOf(e.symbol) >= 0)));
-  if (!rows.length) return empty('No reports match', ES.who === 'watch' ? 'None of your watchlist symbols report in this window.' : 'Try a wider date range or All companies. The calendar is light around holidays.');
-  let day = '', out = [];
-  rows.forEach((e) => {
-    if (e.date !== day) { day = e.date; out.push(`<tr class="sub"><td colspan="6" style="color:var(--acc);font:600 10px var(--mono);letter-spacing:.06em;padding-top:8px">${esc(dDay(e.date, { weekday: 'long', month: 'long', day: 'numeric' }).toUpperCase())}</td></tr>`); }
-    out.push(tr([tk(e.symbol), `<span class="mut" style="font-family:var(--sans)">${esc(String(e.name || '').slice(0, 30))}</span>`, e.time && e.time !== 'unknown' ? esc(String(e.time).toUpperCase()) : '—', nf(e.epsEstimate, 2), big(e.revenueEstimate), big(e.marketCap)]));
+  const rows = earnList();
+  if (!rows.length) return empty('No reports match', !D.earnings.length ? 'The calendar is unavailable right now. Try again in a minute.' : ES.q ? 'No company by that name reports in this range.' : ES.who === 'watch' ? 'None of your watchlist companies report in this range.' : 'Try a wider date range or All companies.');
+  const past = ES.span === 'past';
+  const cols = past ? ['Ticker', 'Company', 'Est EPS', 'Actual', 'Surprise', 'Revenue', 'Cap'] : ['Ticker', 'Company', 'When', 'Est EPS', 'Est revenue', 'Cap'];
+  let day = '';
+  const out = [];
+  rows.slice(0, ES.show).forEach((e) => {
+    if (e.date !== day) { day = e.date; out.push(`<tr class="sub"><td colspan="${cols.length}" style="color:var(--acc);font:600 10px var(--mono);letter-spacing:.06em;padding-top:8px">${esc(dDay(e.date, { weekday: 'long', month: 'long', day: 'numeric' }).toUpperCase())}</td></tr>`); }
+    const name = `<span class="mut" style="font-family:var(--sans)">${esc(String(e.name || '').slice(0, 30))}</span>`;
+    if (past) {
+      const beat = epsSurprise(e.epsActual, e.epsEstimate);
+      out.push(tr([tk(e.symbol), name, nf(e.epsEstimate, 2), nf(e.epsActual, 2), { h: beat == null ? '—' : `${arrow(beat)} ${sg(beat, 1, '%')}`, c: cl(beat) }, big(e.revenueActual), big(e.marketCap)]));
+    } else out.push(tr([tk(e.symbol), name, e.estimated ? '<span class="mut" title="The company has not confirmed this date">Date est.</span>' : REPORT_TIME[e.time] || '—', nf(e.epsEstimate, 2), big(e.revenueEstimate), big(e.marketCap)]));
   });
-  return table(['Ticker', 'Company', 'Time', 'Est EPS', 'Est revenue', 'Cap'], out, 'Earnings calendar') + `<div class="legalnote">${rows.length} reports. Estimates are the feed's consensus and can change; the time of day is blank when the company has not confirmed it.</div>`;
+  const more = rows.length > ES.show ? `<div class="form"><button type="button" class="btn" data-emore>Show ${Math.min(60, rows.length - ES.show)} more</button><span class="mut">${ES.show} of ${rows.length} shown</span></div>` : '';
+  const foot = past ? 'Results reported in the last three weeks. The results feed does not list every company.' : '“Date est.” marks a date the company has not confirmed, so it can move. Estimates are the feed’s consensus and are blank where it has none.';
+  return table(cols, out, 'Earnings calendar') + more + `<div class="legalnote">${foot}</div>`;
 }
+const earnCount = () => { const n = earnList().length; return `${n} report${n === 1 ? '' : 's'}`; };
 function earnCtlPanel() {
-  return panel({ id: 'ecal', fn: 'EVTS', title: 'Earnings calendar', meta: '<span id="ecount"></span>', tools: seg('Companies', [['all', 'All'], ['mega', 'Over $100B'], ['watch', 'Watchlist']], ES.who, 'data-ewho') + seg('Dates', [['wk', 'This week'], ['2wk', 'Two weeks'], ['all', 'All dates']], ES.span, 'data-espan'), body: `<div id="etable">${earnTable()}</div>` });
+  return panel({ id: 'ecal', fn: 'EVTS', title: 'Earnings calendar', meta: `<span id="ecount">${earnCount()}</span>`, tools: seg('Companies', [['all', 'All'], ['mega', 'Over $100B'], ['watch', 'Watchlist']], ES.who, 'data-ewho') + seg('Dates', EARN_SPANS, ES.span, 'data-espan'), body: `<div class="form"><label class="sr" for="equery">Find a company</label><input class="inp" id="equery" type="search" placeholder="Find a company or ticker" value="${esc(ES.q)}" style="flex:1 1 200px" autocomplete="off"></div><div id="etable">${earnTable()}</div>` });
 }
+const drawEarnings = () => { $('#etable').innerHTML = earnTable(); $('#ecount').textContent = earnCount(); };
 VIEWS.earn = {
   label: 'Earnings',
   render() {
-    // A quiet week (holidays) would open on an empty table: start on the nearest window that has reports.
-    if (!ES.picked && ES.span === 'wk' && D.earnings.length && !D.earnings.some((e) => e.date <= plusDays(TODAY, 6))) ES.span = D.earnings.some((e) => e.date <= plusDays(TODAY, 13)) ? '2wk' : 'all';
+    // A quiet week (holidays) would open on an empty table: start on the nearest range that has reports.
+    if (!ES.picked) ES.span = firstSpanWithReports(D.earnings, TODAY);
     const C = actx(ES.sym);
     return `<div class="b3"><div class="col">${earnCtlPanel()}</div>
     <aside class="col rr" aria-label="Past results">${panel({ id: 'esym', fn: 'EE', title: 'Past results', meta: 'last four quarters', tools: seg('Company', FULLS.map((s) => [s, s]), ES.sym, 'data-esym'), body: '<div id="ehist"></div>' })}${watchMini(8)}</aside></div>`;
   },
-  mount() { VIEWS.earn.fill(); },
+  mount() {
+    $('#equery').addEventListener('input', (e) => { ES.q = e.target.value; ES.show = 60; drawEarnings(); });
+    VIEWS.earn.fill();
+  },
   fill() {
-    const C = actx(ES.sym), e = C ? C.EARN : [], mx = Math.max(...e.map((x) => Math.max(x.epsActual, x.epsEstimate)), 1e-9);
+    const C = actx(ES.sym), e = C ? C.EARN : [];
     if (!e.length) $('#ehist').innerHTML = '<p class="note">No earnings history is available for this company.</p>';
-    else $('#ehist').innerHTML = e.map((x) => `<div class="eq"><span class="mut">${dDay(x.date.slice(0, 10), { month: 'short', year: '2-digit' })}</span><span class="eb" role="img" aria-label="Actual ${x.epsActual}, estimate ${x.epsEstimate}"><i class="a" style="width:${(x.epsActual / mx * 100).toFixed(0)}%"></i><i class="e" style="width:${(x.epsEstimate / mx * 100).toFixed(0)}%"></i></span><span class="${cl(x.surprisePercent)}">${arrow(x.surprisePercent)} ${sg(x.surprisePercent * 100, 1, '%')}</span></div>`).join('') + '<div class="leg"><span><i style="border-color:var(--s1)"></i>Actual EPS</span><span><i style="border-color:var(--line2)"></i>Estimate</span></div>' + kvRows([['Beat the estimate', e.filter((x) => x.epsActual > x.epsEstimate).length + ' of ' + e.length], ['Average surprise', sg(e.reduce((a, x) => a + x.surprisePercent * 100, 0) / e.length, 1, '%')]]);
-    const c = $('#ecount'); if (c) c.textContent = $$('#etable tbody tr:not(.sub)').length + ' shown';
+    else $('#ehist').innerHTML = epsRows(e) + epsLegend(e, 'Actual EPS') + kvRows([['Beat the estimate', e.filter((x) => x.epsActual > x.epsEstimate).length + ' of ' + e.length], ['Average surprise', sg(e.reduce((a, x) => a + x.surprisePercent * 100, 0) / e.length, 1, '%')]]);
   },
   click(t) {
-    const re = () => { $('#etable').innerHTML = earnTable(); $('#ecount').textContent = $$('#etable tbody tr:not(.sub)').length + ' shown'; };
-    if (t.dataset.ewho) { ES.who = t.dataset.ewho; $$('[data-ewho]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.ewho === ES.who)); re(); }
-    else if (t.dataset.espan) { ES.picked = true; ES.span = t.dataset.espan; $$('[data-espan]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.espan === ES.span)); re(); }
-    else if (t.dataset.esym) { ES.sym = t.dataset.esym; $$('[data-esym]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.esym === ES.sym)); loadCompany(dataGet, ES.sym, D).then(() => { refreshDerived(); if (S.view === 'earn') VIEWS.earn.fill(); }); }
+    const press = (attr, value) => $$(`[${attr}]`).forEach((b) => b.setAttribute('aria-pressed', b.getAttribute(attr) === value));
+    if (t.dataset.ewho) { ES.who = t.dataset.ewho; ES.show = 60; press('data-ewho', ES.who); drawEarnings(); }
+    else if (t.dataset.espan) { ES.picked = true; ES.span = t.dataset.espan; ES.show = 60; press('data-espan', ES.span); drawEarnings(); }
+    else if (t.hasAttribute('data-emore')) { ES.show += 60; drawEarnings(); }
+    else if (t.dataset.esym) { ES.sym = t.dataset.esym; press('data-esym', ES.sym); loadCompany(dataGet, ES.sym, D).then(() => { refreshDerived(); if (S.view === 'earn') VIEWS.earn.fill(); }); }
   },
 };

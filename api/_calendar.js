@@ -145,4 +145,77 @@ function buildIpoRows({ prospectus = [], s1 = [] }) {
   return rows.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 15);
 }
 
-module.exports = { recurringEstimates, fomcEvents, earningsSymbols, mapFmpEarnings, parseEdgarName, buildIpoRows };
+// ── next report dates from the quote feed ──
+// The paid calendar lists only part of the market. Every quote also says when its company next reports, so one batched
+// look-up of the large companies fills the gaps.
+const NY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+function newYork(at) {
+  const p = Object.fromEntries(NY.formatToParts(at).map((x) => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour) + Number(p.minute) / 60 };
+}
+const newYorkDay = (at = new Date()) => newYork(at).date;
+
+// { date, time: 'bmo' | 'amc' | 'unknown', estimated } for the report ahead, or null. A time of day is stated only
+// once the company has confirmed the date.
+function nextReport(quote, today) {
+  const raw = quote && (quote.earningsTimestampStart ?? quote.earningsTimestamp);
+  if (raw == null) return null;
+  const at = raw instanceof Date ? raw : new Date(typeof raw === 'number' && raw < 1e12 ? raw * 1000 : raw);
+  if (Number.isNaN(at.getTime())) return null;
+  const { date, hour } = newYork(at);
+  if (today && date < today) return null;
+  const estimated = quote.isEarningsDateEstimate !== false;
+  return { date, time: estimated ? 'unknown' : hour < 9.5 ? 'bmo' : hour >= 16 ? 'amc' : 'unknown', estimated };
+}
+
+function quoteEarningsRows(quotes, { from, to, today }) {
+  const rows = [];
+  for (const q of quotes || []) {
+    if (!q || !q.symbol) continue;
+    const next = nextReport(q, today);
+    if (!next || next.date < from || next.date > to) continue;
+    rows.push({
+      symbol: q.symbol, name: q.longName || q.shortName || q.symbol, date: next.date,
+      epsEstimate: null, epsActual: null, revenueEstimate: null, revenueActual: null, fiscalDateEnding: null,
+      time: next.time, marketCap: q.marketCap ?? null, estimated: next.estimated,
+    });
+  }
+  return rows;
+}
+
+// The calendar's own row wins (it carries the estimates). A quote row is added only when the calendar has nothing for
+// that company around that date, so last quarter's report never hides the next one.
+const NEAR_DAYS = 30;
+function mergeEarnings(listed, quoted, max = 600) {
+  const out = (listed || []).map((r) => ({ ...r }));
+  const apart = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 86400000;
+  for (const q of quoted || []) {
+    const near = out.filter((r) => r.symbol === q.symbol && apart(r.date, q.date) < NEAR_DAYS);
+    if (!near.length) out.push(q);
+    else for (const r of near) if (r.date === q.date && (!r.time || r.time === 'unknown')) r.time = q.time;
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date) || (b.marketCap || 0) - (a.marketCap || 0)).slice(0, max);
+}
+
+// A quote row has a date but no forecast. The per-company lookup has one, but costs a request each, so only the soonest
+// reports (largest first within a day) are asked for.
+function needingEstimates(rows, today, max) {
+  return rows.filter((r) => r.date >= today && r.epsEstimate == null)
+    .sort((a, b) => a.date.localeCompare(b.date) || (b.marketCap || 0) - (a.marketCap || 0))
+    .slice(0, max)
+    .map((r) => r.symbol);
+}
+
+// `bySymbol` holds each company's calendar entry. It is used only when it describes the same report (within a few days),
+// and the calendar's own estimate is kept when there is one.
+function fillEstimates(rows, bySymbol) {
+  const number = (v) => (Number.isFinite(v) ? v : null);
+  return rows.map((r) => {
+    const entry = bySymbol.get(r.symbol);
+    const when = entry && entry.earningsDate && entry.earningsDate[0];
+    if (!when || Math.abs(Date.parse(newYorkDay(new Date(when))) - Date.parse(r.date)) > 3 * 86400000) return r;
+    return { ...r, epsEstimate: r.epsEstimate ?? number(entry.earningsAverage), revenueEstimate: r.revenueEstimate ?? number(entry.revenueAverage) };
+  });
+}
+
+module.exports = { recurringEstimates, fomcEvents, earningsSymbols, mapFmpEarnings, parseEdgarName, buildIpoRows, newYorkDay, nextReport, quoteEarningsRows, mergeEarnings, needingEstimates, fillEstimates };

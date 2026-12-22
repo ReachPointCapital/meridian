@@ -60,7 +60,11 @@ export function adaptEarnings(...ranges) {
   const merged = new Map();
   for (const rows of ranges) {
     for (const e of list(rows)) {
-      merged.set(`${e.symbol}\u0000${e.date}`, Object.fromEntries(EARNING_FIELDS.map((k) => [k, e[k] ?? null])));
+      const row = Object.fromEntries(EARNING_FIELDS.map((k) => [k, e[k] ?? null]));
+      // A result, once reported, and the mark on a date the company has not confirmed.
+      for (const k of ['epsActual', 'revenueActual']) if (e[k] != null) row[k] = e[k];
+      if (e.estimated) row.estimated = true;
+      merged.set(`${e.symbol}\u0000${e.date}`, row);
     }
   }
   const byDate = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
