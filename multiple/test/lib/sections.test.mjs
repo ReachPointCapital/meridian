@@ -339,3 +339,10 @@ test('the earnings calendar asks for recent results and a season ahead', async (
   await loadSections(api.get, ['earnings'], { today: '2026-12-21' }, emptyData());
   assert.equal(api.calls[0], '/api/company?type=earnings&from=2026-11-30&to=2027-03-01');
 });
+
+test('a row whose symbol is not a ticker never reaches the page', async () => {
+  const rows = [{ symbol: 'AAPL', price: 1, marketCap: 1, changePercent: 0, name: 'Apple' }, { symbol: '<img src=x>', price: 1, marketCap: 1, changePercent: 0, name: 'bad' }, { symbol: 'BRK-B', price: 1, marketCap: 1, changePercent: 0, name: 'ok' }];
+  const D = emptyData();
+  await loadSections(fakeApi({ 'market:heatmap': json(rows) }).get, ['heat'], {}, D);
+  assert.deepEqual(D.heat.map((r) => r.symbol), ['AAPL', 'BRK-B']);
+});

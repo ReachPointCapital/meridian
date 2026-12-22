@@ -19,8 +19,8 @@ const read = (...p) => readFileSync(path.join(HERE, ...p), 'utf8');
 import { ORIGIN, UPDATED, PAGES, CLIENT_ONLY, NOT_FOUND, sitemapXml, robotsTxt, llmsTxt } from './site.mjs';
 export { ORIGIN };
 const VENDOR = ['modelMath.js', 'modelFormat.js', 'numberInput.js', 'watchlistSymbol.js', 'modelDeals.js', 'modelBaseline.js', 'modelThreeStatement.js'];
-const LIB = ['datastore.mjs', 'adapters.mjs', 'search.mjs', 'earnings.mjs', 'sections.mjs', 'accounts.mjs', 'routes.mjs', 'symbols.mjs', 'metrics.mjs', 'stories.mjs'];
-const APP = ['core.js', 'viz.js', 'views-market.js', 'views-tools.js', 'views-personal.js', 'studio.js', 'overview.js', 'pro.js', 'history.js', 'account.js', 'refresh.js'];
+const LIB = ['datastore.mjs', 'adapters.mjs', 'search.mjs', 'earnings.mjs', 'sections.mjs', 'accounts.mjs', 'routes.mjs', 'symbols.mjs', 'metrics.mjs', 'stories.mjs', 'startup.mjs', 'research.mjs', 'csv.mjs', 'compare.mjs'];
+const APP = ['core.js', 'viz.js', 'views-market.js', 'views-tools.js', 'views-personal.js', 'views-compare.js', 'studio.js', 'overview.js', 'pro.js', 'history.js', 'account.js', 'refresh.js'];
 const FONTS = ['DM-Sans-400.ttf', 'DM-Sans-500.ttf', 'DM-Sans-600.ttf', 'DM-Sans-700.ttf', 'IBM-Plex-Mono-Medium.ttf'];
 
 // What the page may load and talk to: itself, and the shared account service for sign-in.

@@ -44,6 +44,7 @@
     { "source": "/analysis/:symbol", "destination": "/analysis" },
     { "source": "/models/:tool", "destination": "/models" },
     { "source": "/options/:symbol", "destination": "/options" },
-    { "source": "/news/:symbol", "destination": "/news" }
+    { "source": "/news/:symbol", "destination": "/news" },
+    { "source": "/compare/:list", "destination": "/compare" }
   ]
 }

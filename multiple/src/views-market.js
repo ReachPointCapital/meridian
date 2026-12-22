@@ -191,8 +191,9 @@ VIEWS.dash = {
   render() {
     const ys = sortedYields(), y2 = ys.find((y) => y.maturity === '2Y'), y10 = ys.find((y) => y.maturity === '10Y');
     const spread = y2 && y10 ? (y10.yield - y2.yield) * 100 : null;
-    const curveNote = `${ys[0].maturity} ${ys[0].yield.toFixed(2)}% → ${last(ys).maturity} ${last(ys).yield.toFixed(2)}%.${spread == null ? '' : ` The 10-year yield is ${Math.abs(spread).toFixed(0)} bp ${spread >= 0 ? 'above' : 'below'} the 2-year, so the curve ${spread >= 0 ? 'slopes upward' : 'is inverted'}.`}`;
-    const curve = panel({ id: 'yc', fn: 'YC', title: 'Treasury yield curve', meta: 'par yields', body: wpad(curveMini() + `<p class="hb-note">${curveNote}</p>`) });
+    // With the yield feed down there is no curve to describe.
+    const curveNote = ys.length < 2 ? '' : `${ys[0].maturity} ${ys[0].yield.toFixed(2)}% → ${last(ys).maturity} ${last(ys).yield.toFixed(2)}%.${spread == null ? '' : ` The 10-year yield is ${Math.abs(spread).toFixed(0)} bp ${spread >= 0 ? 'above' : 'below'} the 2-year, so the curve ${spread >= 0 ? 'slopes upward' : 'is inverted'}.`}`;
+    const curve = panel({ id: 'yc', fn: 'YC', title: 'Treasury yield curve', meta: 'par yields', body: curveNote ? wpad(curveMini() + `<p class="hb-note">${curveNote}</p>`) : note('Treasury yields are unavailable right now.') });
     const more = `<details class="more"><summary><span class="hb-h">More detail</span><span class="hb-sub">the most shorted stocks, and what goes into Fear &amp; Greed</span></summary>
       <div class="two" style="margin-top:12px"><div class="col">${shortsPanel()}</div><div class="col">${fearPanel(true, 'fearx')}</div></div></details>`;
     return `<div class="dh">
@@ -287,7 +288,7 @@ const APANELS = {
     const pctRow = (label, arr) => `<tr class="sub"><td>${label}</td>${arr.map((v) => `<td>${nf(v, 1)}%</td>`).join('')}<td></td></tr>`;
     const row = (label, vals, sp, col) => `<tr><td>${label}</td>${vals.map((v) => `<td>${v}</td>`).join('')}<td>${sp ? spark(sp, col || 'var(--s1)') : ''}</td></tr>`;
     const rev = INC.map((x) => x.revenue), ni = INC.map((x) => x.netIncome), fc = CF.map((x) => x.freeCashFlow);
-    return panel({ id: 'fin', fn: 'FA', title: 'Financials', meta: 'annual · $ billions', span: C.span, body: `<div class="scroll"><table class="tbl"><thead><tr><th scope="col">Fiscal year</th>${yrs.map((y) => `<th scope="col">${y}</th>`).join('')}<th scope="col">Trend</th></tr></thead><tbody>
+    return panel({ id: 'fin', fn: 'FA', title: 'Financials', meta: 'annual · $ billions', span: C.span, tools: '<button type="button" class="btn sm" data-csv="fin">Download CSV</button>', body: `<div class="scroll"><table class="tbl"><thead><tr><th scope="col">Fiscal year</th>${yrs.map((y) => `<th scope="col">${y}</th>`).join('')}<th scope="col">Trend</th></tr></thead><tbody>
       ${row('Revenue', rev.map(bn), rev)}${grow('growth', INC.map((x, i) => g(INC, 'revenue', i)))}${row('Gross profit', INC.map((x) => bn(x.grossProfit)))}${pctRow('margin', INC.map((x) => x.grossProfit / x.revenue * 100))}
       ${row('Operating income', INC.map((x) => bn(x.operatingIncome)))}${pctRow('margin', INC.map((x) => x.operatingIncome / x.revenue * 100))}${row('Net income', ni.map(bn), ni, 'var(--s4)')}${grow('growth', INC.map((x, i) => g(INC, 'netIncome', i)))}
       ${row('EBITDA', INC.map((x) => bn(x.ebitda)))}${row('Free cash flow', fc.map(bn), fc, 'var(--s3)')}${row('Operating cash flow', CF.map((x) => bn(x.operatingCashFlow)))}${row('Capex', CF.map((x) => bn(x.capitalExpenditure)))}</tbody></table></div>` });
@@ -303,11 +304,49 @@ const APANELS = {
     const rows = C.PEERS.filter(symOk);
     return panel({ id: 'peers', fn: 'COMP', title: 'Peers', meta: 'same sector', body: table(['Ticker', 'Price', 'Chg', 'P/E', 'Cap'], [tr([`<b class="tk">${esc(C.sym)}</b>`, nf(C.Q.price), chgCell(C.Q.changesPercentage), nf(C.Q.pe, 1), big(C.Q.marketCap)], 'hl')].concat(rows.map((s) => tr([tk(s), nf(QUOTE[s].price), chgCell(QUOTE[s].changesPercentage), nf(QUOTE[s].pe, 1), big(QUOTE[s].marketCap)]))), 'Peers') });
   },
+  tech(C) {
+    const closes = ((D.bars[C.sym] && D.bars[C.sym]['3M']) || []).map((b) => b.c);
+    const rows = technicalRows(C.Q, closes);
+    if (!rows.length) return '';
+    return panel({ id: 'tech', fn: 'TA', title: 'Technicals', meta: 'from daily prices', body: rows.map((r) => `<div class="sig two"><span>${esc(r.label)}<small>${esc(r.note)}</small></span><span class="num">${esc(r.value)}</span></div>`).join('') });
+  },
+  flags(C) {
+    if (!C.INC.length) return '';
+    const x = D.extras && D.extras[C.sym];
+    const figures = { inc: C.INC, cf: C.CF, bs: C.BS, sector: C.PR.sector, shortFloat: x && x.short ? x.short.percentFloat : null };
+    const flags = riskFlags(figures);
+    return panel({ id: 'flags', fn: 'RISK', title: 'Risk flags', meta: flags.length ? `${flags.length} to look at` : 'none raised', body: flags.length ? flags.map((f) => `<div class="sig two"><span>${esc(f.label)}<small>${esc(f.detail)}</small></span></div>`).join('') : `<p class="note">${esc(noFlagNote(figures))}</p>` });
+  },
+  dividend(C) {
+    const x = D.extras && D.extras[C.sym]; if (!x || (!x.dividends && !C.INC.length)) return '';
+    const d = x.dividends, share = (v) => (v == null ? '—' : nf(v * 100, 2) + '%');
+    return panel({ id: 'div', fn: 'DVD', title: 'Dividend', body: d ? kvRows([['Yield', share(d.yield)], ['Paid a year, per share', px(d.rate)], ['Share of earnings paid out', share(d.payout)], ['Latest ex-dividend date', d.exDate ? dDay(d.exDate, { month: 'short', day: 'numeric', year: 'numeric' }) : '—'], ['Five-year average yield', d.fiveYearYield == null ? '—' : nf(d.fiveYearYield, 2) + '%']]) : '<p class="note">No dividend is being paid.</p>' });
+  },
+  holders(C) {
+    const x = D.extras && D.extras[C.sym]; if (!x || (!x.holders && !x.short)) return '';
+    const h = x.holders, s = x.short, share = (v) => (v == null ? '—' : nf(v * 100, 1) + '%'), count = (v) => (v == null ? '—' : vol(v));
+    const rows = [];
+    if (h) rows.push(['Held by institutions', share(h.institutions)], ['Institutions holding', h.institutionCount == null ? '—' : nf(h.institutionCount, 0)], ['Held by insiders', share(h.insiders)]);
+    if (s) rows.push(['Shares sold short', count(s.shares)], ['Share of the float', share(s.percentFloat)], ['Days to cover', nf(s.ratio, 1)], ['Short a month earlier', count(s.prior)]);
+    return panel({ id: 'own', fn: 'HDS', title: 'Ownership and short interest', meta: s && s.date ? 'short interest at ' + dDay(s.date, { month: 'short', day: 'numeric' }) : '', body: kvRows(rows) });
+  },
+  insiders(C) {
+    const x = D.extras && D.extras[C.sym]; if (!x || !x.insiders.length) return '';
+    const left = (h, extra = '') => ({ h, s: 'text-align:left;' + extra });
+    return panel({ id: 'ins', fn: 'INS', title: 'Insider transactions', meta: 'latest filings', body: table(['Date', 'Insider', 'Role', 'Transaction', 'Shares', 'Value'], x.insiders.map((t) => tr([dDay(t.date, { month: 'short', day: 'numeric', year: '2-digit' }), left(esc(t.name)), left(esc(t.relation)), left(esc(t.text || '—'), 'white-space:normal;min-width:170px'), t.shares == null ? '—' : vol(t.shares), t.value ? big(t.value) : '—'])), 'Insider transactions') });
+  },
   about(C) {
     const PR = C.PR; const d = PR.description.length > 330 ? PR.description.slice(0, PR.description.lastIndexOf(' ', 330)) + '…' : PR.description;
     const facts = [PR.sector, PR.industry, Number(PR.fullTimeEmployees) > 0 ? Number(PR.fullTimeEmployees).toLocaleString('en-US') + ' employees' : '', [PR.city, PR.state].filter(Boolean).join(', '), PR.ceo ? 'CEO ' + String(PR.ceo).replace(/^Mr\.\s*/, '') : ''].filter(Boolean);
     return panel({ id: 'about', fn: 'CF', title: 'About', body: `<div class="pad about"><p>${esc(d)}</p>${facts.length ? `<p class="num mut" style="font-size:11px">${facts.map(esc).join(' · ')}</p>` : ''}</div>` });
   },
+};
+const companyExtras = (C) => APANELS.flags(C) + APANELS.dividend(C) + APANELS.holders(C);
+CSV.fin = () => {
+  const C = AC, lines = (rows, list) => list.map(([label, key]) => [label, ...rows.map((r) => r[key])]);
+  return [C.sym.toLowerCase() + '-financials', [['Fiscal year', ...C.INC.map(fy)],
+    ...lines(C.INC, [['Revenue', 'revenue'], ['Gross profit', 'grossProfit'], ['Operating income', 'operatingIncome'], ['Net income', 'netIncome'], ['EBITDA', 'ebitda']]),
+    ...lines(C.CF, [['Free cash flow', 'freeCashFlow'], ['Operating cash flow', 'operatingCashFlow'], ['Capital expenditure', 'capitalExpenditure']])]];
 };
 VIEWS.analysis = {
   label: 'Analysis',
@@ -324,15 +363,25 @@ VIEWS.analysis = {
     if (C.ch) centre.push(APANELS.chart(C));
     else centre.push(panel({id:'lite',title:'Price history',body:note('Price history is unavailable for this symbol right now. You can still watch it, track a position or price an option.','info')}));
     if (C.INC.length) centre.push(`<div class="g12">${APANELS.fin(Object.assign({}, C, { span: C.EARN.length ? 8 : 12 }))}${C.EARN.length ? APANELS.earn(Object.assign({}, C, { span: 4 })) : ''}</div>`);
+    centre.push(`<div id="slot-ins" style="display:contents">${APANELS.insiders(C)}</div>`);
     centre.push(SHARED.news(D.news[sym] || D.news.ALL, D.news[sym] ? esc(sym) + ' · latest' : 'market headlines'));
     const right = [APANELS.stats(C)];
     if (C.AN) right.push(APANELS.analyst(C), APANELS.signals(C));
+    right.push(APANELS.tech(C), `<div id="slot-ext" style="display:contents">${companyExtras(C)}</div>`);
     if (C.PEERS.filter(symOk).length) right.push(APANELS.peers(C));
     if (C.BS.length) right.push(APANELS.bal(C));
     if (C.PR.description) centre.push(APANELS.about(C));
     return `<div class="stack">${companyHeader(C)}<div class="b3"><div class="col">${centre.join('')}</div><aside class="col rr" aria-label="Company detail">${right.join('')}</aside></div></div>`;
   },
-  mount() { if (AC && AC.ch) drawChart(AC); },
+  mount() {
+    if (AC && AC.ch) drawChart(AC);
+    // Dividends, ownership and insider trades arrive after the page is up.
+    const C = AC;
+    if (C && C.full && !(D.extras && D.extras[C.sym])) loadExtras(dataGet, C.sym, D).then(() => {
+      if (S.view !== 'analysis' || AC !== C) return;
+      $('#slot-ext').innerHTML = companyExtras(C); $('#slot-ins').innerHTML = APANELS.insiders(C);
+    });
+  },
   resize() { if (AC && AC.ch) drawChart(AC); },
   redo() { if (!AC?.ch) return; swapPanel('chart', APANELS.chart(AC), '[data-range="' + S.range + '"]'); S.idx = null; drawChart(AC); },
 };
@@ -359,14 +408,16 @@ const impactBadge = (i) => `<span class="badge ${i === 'High' ? 'chk' : 'neu'}">
 VIEWS.macro = {
   label: 'Macro',
   render() {
-    const yc = yieldCurve();
+    const haveCurve = sortedYields().length > 1, yc = haveCurve ? yieldCurve() : { svg: '', spread: null };
+    // A table whose feed has not answered says so rather than showing headings over nothing.
+    const listed = (cols, rows, label) => (rows.length ? table(cols, rows, label) : note(`${label} unavailable right now.`));
     const banks = D.centralBanks.map((b) => tr([esc(b.name), `<span class="mut">${esc(b.country)}</span>`, nf(b.rate, 2) + '%', dDay(b.asOf, { month: 'short', day: 'numeric', year: 'numeric' })]));
     const rels = D.releases.map((r) => tr([esc(r.event), esc(r.actual == null ? '—' : r.actual), esc(r.previous == null ? '—' : r.previous), { h: r.change == null ? '—' : String(r.actual).endsWith('K') ? sg(r.change, 0, 'K') : sg(r.change, 2), c: cl(r.change) }, dDay(r.date, { month: 'short', day: 'numeric' }), impactBadge(r.impact)]));
     const cal = D.calendar.map((e) => tr([dDay(e.date, { weekday: 'short', month: 'short', day: 'numeric' }), esc(e.event), `<span class="mut">${esc(e.country)}</span>`, impactBadge(e.impact)]));
     const ipo = D.ipos.map((i) => tr([esc(i.company), i.symbol ? `<b class="tk">${esc(i.symbol)}</b>` : '<span class="mut">—</span>', esc(i.exchange || '—'), dDay(i.date, { month: 'short', day: 'numeric' }), esc(i.priceRange || '—')]));
     return `<div class="b3">
-    <div class="col">${panel({ id: 'yc', fn: 'YCRV', title: 'Treasury yield curve', meta: yc.spread == null ? '' : `10Y − 2Y spread ${sg(yc.spread, 0)} bp`, body: `<div class="pad">${yc.svg}</div>${yc.spread == null ? '' : `<div class="legalnote">${yc.spread < 0 ? 'The curve is inverted: short rates are above long rates.' : 'Longer maturities yield more than shorter ones.'} The spread is the 10-year yield less the 2-year yield, in basis points.</div>`}` })}
-      ${panel({ id: 'rel', fn: 'ECO', title: 'Latest economic releases', meta: 'from FRED', body: table(['Release', 'Actual', 'Previous', 'Chg', 'Date', 'Impact'], rels, 'Economic releases') })}
+    <div class="col">${panel({ id: 'yc', fn: 'YCRV', title: 'Treasury yield curve', meta: yc.spread == null ? '' : `10Y − 2Y spread ${sg(yc.spread, 0)} bp`, body: !haveCurve ? note('Treasury yields are unavailable right now.') : `<div class="pad">${yc.svg}</div>${yc.spread == null ? '' : `<div class="legalnote">${yc.spread < 0 ? 'The curve is inverted: short rates are above long rates.' : 'Longer maturities yield more than shorter ones.'} The spread is the 10-year yield less the 2-year yield, in basis points.</div>`}` })}
+      ${panel({ id: 'rel', fn: 'ECO', title: 'Latest economic releases', meta: 'from FRED', body: listed(['Release', 'Actual', 'Previous', 'Chg', 'Date', 'Impact'], rels, 'Economic releases') })}
       ${panel({ id: 'cal2', fn: 'CAL', title: 'Economic calendar', meta: 'estimated dates', body: table(['Date', 'Event', 'Region', 'Impact'], cal, 'Economic calendar') })}</div>
     <aside class="col rr" aria-label="Rates and issuance">${panel({ id: 'cb', fn: 'CB', title: 'Central bank rates', meta: 'policy rate', body: table(['Bank', 'Region', 'Rate', 'As of'], banks, 'Central bank rates') })}${fearPanel(false)}${panel({ id: 'ipo', fn: 'IPO', title: 'IPO calendar', meta: D.ipos.length + ' filings', body: table(['Company', 'Ticker', 'Exch', 'Date', 'Range'], ipo, 'IPO calendar') })}</aside></div>`;
   },

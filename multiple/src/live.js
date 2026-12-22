@@ -40,8 +40,11 @@ function showStartError(message) {
 async function startLive(run) {
   const ctx = { today: etDate(), watch: savedWatchlist(), movers: [], staticHistory: PERF_SYMBOLS };
   LIVE.ctx = ctx;
+  // Each section loads on its own. The page opens once the prices are in, and shortly after for everything else.
+  const loads = Object.fromEntries(CORE_SECTIONS.map((name) => [name, loadSections(dataGet, [name], ctx, D).then((status) => Object.assign(LIVE.status, status))]));
+  let complete;
   try {
-    LIVE.status = await loadSections(dataGet, CORE_SECTIONS, ctx, D);
+    ({ complete } = await firstPaint(loads, ['quotes', 'macro'], 1200));
   } catch (e) {
     showStartError('Market data could not be loaded. Check your connection and try again.');
     return;
@@ -52,8 +55,12 @@ async function startLive(run) {
     return;
   }
   document.getElementById('seo-static')?.remove();
+  const early = CORE_SECTIONS.some((name) => !LIVE.status[name]);
   run();
-  // The day's biggest movers get their sparklines a moment later; the first screen does not wait for them.
-  const movers = [...D.gainers, ...D.losers, ...D.actives].map((r) => r.symbol).filter(Boolean);
-  if (movers.length) loadSections(dataGet, ['history'], { ...ctx, watch: [], staticHistory: [], movers }, D);
+  complete.then(() => {
+    if (early) LIVE.onLate?.();
+    // The day's biggest movers get their sparklines a moment later; the first screen does not wait for them.
+    const movers = [...D.gainers, ...D.losers, ...D.actives].map((r) => r.symbol).filter(Boolean);
+    if (movers.length) loadSections(dataGet, ['history'], { ...ctx, watch: [], staticHistory: [], movers }, D);
+  });
 }
