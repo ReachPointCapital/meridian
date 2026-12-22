@@ -1,10 +1,13 @@
 const { yf: yahooFinance } = require('./_yf');
 const { getLegacyStatements } = require('./_fundamentals');
 const { MACRO_INSTRUMENTS } = require('./_marketData');
+const { nextReport, newYorkDay } = require('./_calendar');
 
 // A raw Yahoo quote in the shape the frontend reads. dividendYield is a percentage (0.32 means 0.32%).
 function mapQuote(quote) {
+  const next = nextReport(quote, newYorkDay());
   return {
+    ...(next ? { nextEarnings: next } : {}),
     symbol: quote.symbol,
     name: quote.longName || quote.shortName || quote.symbol,
     price: quote.regularMarketPrice,

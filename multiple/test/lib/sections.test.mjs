@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createDataStore } from '../../src/lib/datastore.mjs';
-import { emptyData, mergeInto, loadSections, loadCompany, loadBars, loadQuotes, finalize, FEATURED, IDX_SYMBOLS } from '../../src/lib/sections.mjs';
+import { emptyData, mergeInto, loadSections, loadCompany, loadBars, loadQuotes, loadNews, loadFinancials, finalize, FEATURED, IDX_SYMBOLS } from '../../src/lib/sections.mjs';
 
 const FIX = new URL('../fixtures/snapshot-2026-12-15/', import.meta.url);
 const raw = (name) => JSON.parse(readFileSync(new URL(name, FIX), 'utf8'));
@@ -138,7 +138,7 @@ test('the slower sections load on their own: earnings, short interest, listings,
   assert.deepEqual(D.ipos, golden.ipos);
   assert.deepEqual(D.centralBanks, golden.centralBanks);
   assert.deepEqual(D.releases, golden.releases);
-  assert.ok(api.calls.map(decodeURIComponent).includes('/api/company?type=earnings&from=2026-12-15&to=2027-01-05'));
+  assert.ok(api.calls.map(decodeURIComponent).includes('/api/company?type=earnings&from=2026-11-24&to=2027-02-23'));
   for (const v of Object.values(st)) assert.equal(v.state, 'fresh');
 });
 
@@ -289,4 +289,53 @@ test('bars loaded after the company page appear on that page without reloading i
   await loadBars(api.get, 'AAPL', '5Y', D);
   assert.equal(D.full.AAPL.ch, held);
   assert.deepEqual(Object.keys(held).sort(), ['1M', '5Y']);
+});
+
+test('the "as of" time is the time of the prices, and a load that brought none does not move it', async () => {
+  const D = emptyData();
+  await loadSections(fakeApi().get, ['quotes'], { watch: [] }, D);
+  const stamped = D.fetchedAt;
+  assert.ok(stamped);
+  await new Promise((r) => setTimeout(r, 5));
+  await loadSections(fakeApi().get, ['sectors'], {}, D);
+  assert.equal(D.fetchedAt, stamped); // something else loading does not make the prices newer
+  const down = createDataStore({ fetchImpl: async () => json({ error: 'down' }, 503), retryDelayMs: 0 });
+  await loadSections(down.get, ['quotes'], { watch: [] }, D);
+  assert.equal(D.fetchedAt, stamped); // nor does a failed refresh
+});
+
+test('a quote with no price is treated as not found', async () => {
+  const api = fakeApi({ 'market:quote': (p) => json({ symbol: p.symbol, name: p.symbol, dividendYield: null }) });
+  const D = emptyData();
+  const r = await loadQuotes(api.get, ['BRK.B'], D);
+  assert.deepEqual(D.quotes, []);
+  assert.deepEqual(r.missing, ['BRK.B']);
+});
+
+test('one company’s headlines can be loaded on their own', async () => {
+  const api = fakeApi({ 'content:news': (p) => json([{ title: p.symbol + ' news', site: 'Reuters', publishedDate: '2026-12-15T10:00:00Z', url: 'https://x', image: 'y' }, { title: 'republished', site: 'Yahoo Finance', publishedDate: '2026-12-15T10:00:00Z' }]) });
+  const D = emptyData();
+  await loadNews(api.get, 'nvda', D);
+  assert.deepEqual(D.news.NVDA.map((n) => n.title), ['NVDA news']);
+  assert.ok(!('image' in D.news.NVDA[0]));
+  assert.deepEqual(api.calls, ['/api/content?type=news&symbol=NVDA']);
+  await loadNews(api.get, 'NVDA', D);
+  assert.equal(api.calls.length, 1);
+});
+
+test('one company’s statements can be loaded on their own, once', async () => {
+  const api = fakeApi();
+  const D = emptyData();
+  await loadFinancials(api.get, 'msft', D);
+  assert.ok(D.fin.MSFT);
+  assert.equal(api.calls.length, 1);
+  assert.match(api.calls[0], /^\/api\/financials\?symbol=MSFT&type=all$/);
+  await loadFinancials(api.get, 'MSFT', D);
+  assert.equal(api.calls.length, 1);
+});
+
+test('the earnings calendar asks for recent results and a season ahead', async () => {
+  const api = fakeApi({ 'company:earnings': json([]) });
+  await loadSections(api.get, ['earnings'], { today: '2026-12-21' }, emptyData());
+  assert.equal(api.calls[0], '/api/company?type=earnings&from=2026-11-30&to=2027-03-01');
 });

@@ -5,6 +5,7 @@
 import {
   stripSource, adaptFull, adaptFear, adaptEarnings, adaptNews, adaptHeat, adaptSectors, adaptHistory, unifyQuotes, bars,
 } from './adapters.mjs';
+import { EARNINGS_WINDOW } from './earnings.mjs';
 
 // The eight companies the page features by name (header jump bar, news tabs, earnings chooser, stock comparison).
 export const FEATURED = ['AAPL', 'MSFT', 'NVDA', 'AMZN', 'TSLA', 'GOOG', 'META', 'AMD'];
@@ -44,7 +45,6 @@ export function mergeInto(D, partial) {
 export function finalize(D) {
   const out = unifyQuotes(D);
   for (const k of ['quotes', 'heat', 'losers', 'gainers', 'actives', 'shorts', 'globalIndices']) D[k] = out[k];
-  D.fetchedAt = new Date().toISOString();
   return D;
 }
 
@@ -124,7 +124,7 @@ const SECTIONS = {
     build: (v) => ({ idxSeries: Object.fromEntries(Object.entries(v).filter(([, rows]) => rows && rows.length > 1).map(([s, rows]) => [s, { '1Y': bars(rows).map((b) => [b.t, b.c]) }])) }),
   },
   earnings: {
-    calls: (c) => ({ v: [url('/api/company', { type: 'earnings', from: c.today, to: day(c.today, 21) }), { ttlMs: 30 * MIN }] }),
+    calls: (c) => ({ v: [url('/api/company', { type: 'earnings', from: day(c.today, -EARNINGS_WINDOW.back), to: day(c.today, EARNINGS_WINDOW.ahead) }), { ttlMs: 30 * MIN }] }),
     build: ({ v }) => ({ earnings: adaptEarnings(v) }),
   },
   shorts: { calls: () => ({ v: [url('/api/company', { type: 'shorts' }), { ttlMs: 60 * MIN }] }), build: ({ v }) => ({ shorts: v }) },
@@ -163,6 +163,8 @@ export async function loadSections(get, names, ctx, D) {
   for (const [name, r] of done) {
     status[name] = { state: r.state, asOf: r.asOf ?? null, error: r.error };
     if (r.data) mergeInto(D, r.data);
+    // The page's "as of" time is when its prices were fetched: nothing else loading, or a failed refresh, moves it.
+    if (name === 'quotes' && r.data && r.asOf) D.fetchedAt = new Date(r.asOf).toISOString();
   }
   finalize(D);
   return status;
@@ -205,7 +207,9 @@ export async function loadQuotes(get, symbols, D) {
   const r = await get(url('/api/market', { type: 'quote', symbol: want.join(',') }), { ttlMs: 30e3 });
   if (r.state !== 'fresh' && r.state !== 'stale') return { state: r.state, error: r.error, missing: want };
   // The feed answers with one object, not a list, when a single symbol is asked for (and an error object for an unknown one).
-  const rows = stripSource(Array.isArray(r.value) ? r.value : r.value && typeof r.value.symbol === 'string' ? [r.value] : []);
+  // A row without a price (a symbol spelled a way the feed does not price) counts as not found.
+  const rows = stripSource(Array.isArray(r.value) ? r.value : r.value && typeof r.value.symbol === 'string' ? [r.value] : [])
+    .filter((q) => Number.isFinite(q.price));
   const seen = new Set(rows.map((q) => q.symbol));
   D.quotes.push(...rows.filter((q) => q.symbol && !have.has(q.symbol)));
   finalize(D);
@@ -221,4 +225,24 @@ export async function loadBars(get, sym, timeframe, D) {
   const r = await get(url('/api/chart', { symbol: s, timeframe }), { ttlMs: BAR_TTL[timeframe] || 15 * MIN });
   if (r.state === 'fresh' || r.state === 'stale') (D.bars[s] || (D.bars[s] = {}))[timeframe] = bars(r.value); // in place: the company page holds this object
   return { state: r.state, error: r.error, asOf: r.asOf ?? null };
+}
+
+const usable = (r) => r.state === 'fresh' || r.state === 'stale';
+
+// One company's headlines on their own, for the news page and the home headline filters.
+export async function loadNews(get, sym, D) {
+  const s = sym.toUpperCase();
+  if (D.news[s]) return { state: 'fresh' };
+  const r = await get(url('/api/content', { type: 'news', symbol: s }), { ttlMs: 5 * MIN });
+  if (usable(r) && Array.isArray(r.value) && r.value.length) D.news[s] = adaptNews(r.value, { limit: 30, dropSite: aggregator, keep: NEWS_FIELDS });
+  return { state: r.state, error: r.error };
+}
+
+// One company's statements on their own: peers in the comparables table and the other side of a merger.
+export async function loadFinancials(get, sym, D) {
+  const s = sym.toUpperCase();
+  if (D.fin[s]) return { state: 'fresh' };
+  const r = await get(url('/api/financials', { symbol: s, type: 'all' }), { ttlMs: 60 * MIN });
+  if (usable(r) && r.value) D.fin[s] = r.value;
+  return { state: r.state, error: r.error };
 }

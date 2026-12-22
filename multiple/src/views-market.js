@@ -175,6 +175,17 @@ function drawPerf() {
   svg.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); show((S.perfIdx == null ? n - 1 : Math.min(S.perfIdx, n - 1)) + (e.key === 'ArrowLeft' ? -1 : 1)); } });
 }
 
+const shortsPanel = () => panel({ id: 'sh', fn: 'SI', title: 'Most shorted', body: D.shorts.length ? table(['Ticker', 'Name', 'Price', 'Chg'], D.shorts.slice(0, 10).map((x) => tr([tk(x.ticker), `<span class="mut" style="font-family:var(--sans)">${esc(String(x.name).slice(0, 22))}</span>`, nf(x.price), chgCell(x.changePercent)])), 'Most shorted stocks') : note('Short interest is not available yet.') });
+
+// The one-year and longer ranges draw from price history that is only fetched when a chart asks for it.
+function loadPerf() {
+  const tab = perfTab(), range = S.perfRange || '3M';
+  if (range !== '1Y' && !longRanges.includes(range)) return;
+  const wanted = tab.chart.filter((s) => !haveBars(s, range));
+  if (!wanted.length) return;
+  withBars(wanted, range, () => { if (S.view === 'dash' && perfTab() === tab && (S.perfRange || '3M') === range) { swapPanel('perf', perfPanel()); drawPerf(); } });
+}
+
 VIEWS.dash = {
   label: 'Dashboard',
   render() {
@@ -182,9 +193,8 @@ VIEWS.dash = {
     const spread = y2 && y10 ? (y10.yield - y2.yield) * 100 : null;
     const curveNote = `${ys[0].maturity} ${ys[0].yield.toFixed(2)}% → ${last(ys).maturity} ${last(ys).yield.toFixed(2)}%.${spread == null ? '' : ` The 10-year yield is ${Math.abs(spread).toFixed(0)} bp ${spread >= 0 ? 'above' : 'below'} the 2-year, so the curve ${spread >= 0 ? 'slopes upward' : 'is inverted'}.`}`;
     const curve = panel({ id: 'yc', fn: 'YC', title: 'Treasury yield curve', meta: 'par yields', body: wpad(curveMini() + `<p class="hb-note">${curveNote}</p>`) });
-    const sh = D.shorts.slice(0, 10).map((x) => tr([tk(x.ticker), `<span class="mut" style="font-family:var(--sans)">${esc(String(x.name).slice(0, 22))}</span>`, nf(x.price), chgCell(x.changePercent)]));
     const more = `<details class="more"><summary><span class="hb-h">More detail</span><span class="hb-sub">the most shorted stocks, and what goes into Fear &amp; Greed</span></summary>
-      <div class="two" style="margin-top:12px"><div class="col">${panel({ id: 'sh', fn: 'SI', title: 'Most shorted', body: table(['Ticker', 'Name', 'Price', 'Chg'], sh, 'Most shorted stocks') })}</div><div class="col">${fearPanel(true, 'fearx')}</div></div></details>`;
+      <div class="two" style="margin-top:12px"><div class="col">${shortsPanel()}</div><div class="col">${fearPanel(true, 'fearx')}</div></div></details>`;
     return `<div class="dh">
       
       ${hblock('At a glance', 'daily change', `<div class="htiles">${MAIN_TILES.map((t) => mainTile(t[0], t[1])).join('')}</div>`)}
@@ -192,12 +202,16 @@ VIEWS.dash = {
       <div class="kgrid3">${curve}${fearPanel(false)}${calPanel(6)}</div>
       ${more}</div>`;
   },
-  mount() { drawPerf(); },
+  mount() {
+    drawPerf(); loadPerf();
+    // Short interest is only asked for by this page and the screener.
+    if (!D.shorts.length) loadSections(dataGet, ['shorts'], LIVE.ctx, D).then(() => { refreshDerived(); if (S.view === 'dash' && D.shorts.length) swapPanel('sh', shortsPanel()); });
+  },
   resize() { drawPerf(); },
   click(t) {
     if(t.hasAttribute('data-stockpick'))return chooseStocks();
-    if (t.dataset.mtab) { S.mtab = t.dataset.mtab; S.perfIdx = null; swapPanel('mk', mktPanel(), '[data-mtab="' + t.dataset.mtab + '"]'); swapPanel('perf', perfPanel()); drawPerf(); }
-    else if (t.dataset.prng) { S.perfRange = t.dataset.prng; S.perfIdx = null; swapPanel('perf', perfPanel(), '[data-prng="' + t.dataset.prng + '"]'); drawPerf(); }
+    if (t.dataset.mtab) { S.mtab = t.dataset.mtab; S.perfIdx = null; swapPanel('mk', mktPanel(), '[data-mtab="' + t.dataset.mtab + '"]'); swapPanel('perf', perfPanel()); drawPerf(); loadPerf(); }
+    else if (t.dataset.prng) { S.perfRange = t.dataset.prng; S.perfIdx = null; swapPanel('perf', perfPanel(), '[data-prng="' + t.dataset.prng + '"]'); drawPerf(); loadPerf(); }
   },
 };
 
@@ -211,6 +225,12 @@ function actx(sym) {
     INC: fn ? hasData(fn.incomeStatement) : [], CF: fn ? hasData(fn.cashFlow) : [], BS: fn ? hasData(fn.balanceSheet) : [],
     EARN: (f && f.earnings) || [], PEERS: (f && f.peers) || [],
   };
+}
+const epsLegend = (list, actual) => `<div class="leg"><span><i style="border-color:var(--s1)"></i>${actual}</span><span><i style="border-color:var(--line2)"></i>Estimate</span>${list.some((x) => x.epsActual < 0 || x.epsEstimate < 0) ? '<span><i style="border-color:var(--down)"></i>Red: a loss</span>' : ''}</div>`;
+// One row per reported quarter. A loss shows as a red bar the same size as a profit of that amount.
+function epsRows(list) {
+  const bars = epsBars(list), eps = (v) => (v == null ? 'not reported' : v);
+  return list.map((x, i) => `<div class="eq"><span class="mut">${dDay(x.date.slice(0, 10), { month: 'short', year: '2-digit' })}</span><span class="eb" role="img" aria-label="Actual ${eps(x.epsActual)}, estimate ${eps(x.epsEstimate)}"><i class="a${bars[i].aNeg ? ' neg' : ''}" style="width:${bars[i].a}%"></i><i class="e${bars[i].eNeg ? ' neg' : ''}" style="width:${bars[i].e}%"></i></span><span class="${cl(x.surprisePercent)}">${x.surprisePercent == null ? '—' : arrow(x.surprisePercent) + ' ' + sg(x.surprisePercent * 100, 1, '%')}</span></div>`).join('');
 }
 let AC = null;
 const APANELS = {
@@ -226,9 +246,10 @@ const APANELS = {
       <div class="m"><small>Div yield</small><span>${pcs(Q.dividendYield)}</span></div><div class="m"><small>Beta</small><span>${nf(C.KS && C.KS.beta)}</span></div><div class="m"><small>Volume</small><span>${vol(Q.volume)}${Q.avgVolume ? ` <span class="mut">/ ${vol(Q.avgVolume)} avg</span>` : ''}</span></div></div></div>` });
   },
   chart(C) {
-    const bars = S.range === '1M' || S.range === '3M' ? 'daily' : 'weekly', series=companyBars(C,S.range), vsOk=!!benchmark(series,C.sym);
-    return panel({ id: 'chart', fn: 'GP', title: 'Price', meta: C.full?`${S.range} · ${bars} bars`:'Price history', tools: `<span class="seg" role="group" aria-label="Chart range">${priceRanges.map((r) => `<button type="button" data-range="${r}" aria-pressed="${S.range === r}">${r}</button>`).join('')}</span><span class="seg"><button type="button" data-vs aria-pressed="${S.vs && vsOk}" ${vsOk ? '' : 'disabled'} aria-label="Compare against SPY over this range">vs SPY</button></span>`,
-      body: (longRanges.includes(S.range)||!C.full?`<div class="historyline">${rangeNote(series[0].t,last(series).t,S.range)}</div>`:'')+'<div id="cbox"></div><div class="leg" id="leg"></div><div id="readout" aria-live="off">Hover, or use the left and right arrow keys on the chart, to read a value.</div>' });
+    const bars = { '1D': '5-minute', '1W': 'hourly', '1M': 'daily', '3M': 'daily' }[S.range] || 'weekly', series=companyBars(C,S.range), drawable=series.length>1, vsOk=drawable&&!intraday(S.range)&&!!benchmark(series,C.sym);
+    const waiting = S.loadingRange === S.range ? 'Loading prices…' : intraday(S.range) ? 'Intraday prices are unavailable for this symbol right now.' : 'Price history for this range is unavailable right now.';
+    return panel({ id: 'chart', fn: 'GP', title: 'Price', meta: C.full?`${S.range} · ${bars} bars`:'Price history', tools: `<span class="seg many" role="group" aria-label="Chart range">${companyRanges.map((r) => `<button type="button" data-range="${r}" aria-pressed="${S.range === r}">${r}</button>`).join('')}</span><span class="seg"><button type="button" data-vs aria-pressed="${S.vs && vsOk}" ${vsOk ? '' : 'disabled'} aria-label="Compare against SPY over this range">vs SPY</button></span>`,
+      body: !drawable ? note(waiting, 'info') : (longRanges.includes(S.range)||(!C.full&&!intraday(S.range))?`<div class="historyline">${rangeNote(series[0].t,last(series).t,S.range)}</div>`:'')+'<div id="cbox"></div><div class="leg" id="leg"></div><div id="readout" aria-live="off">Hover, or use the left and right arrow keys on the chart, to read a value.</div>' });
   },
   stats(C) {
     const { Q, AN, KS } = C;
@@ -244,23 +265,25 @@ const APANELS = {
     const cols = [['Strong buy', AN.strongBuy, 'var(--up)'], ['Buy', AN.buy, 'color-mix(in srgb,var(--up) 60%,var(--ink3))'], ['Hold', AN.hold, 'var(--ink3)'], ['Sell', AN.sell, 'color-mix(in srgb,var(--down) 65%,var(--ink3))'], ['Strong sell', AN.strongSell, 'var(--down)']];
     const lo = AN.targetLowPrice, hi = AN.targetHighPrice, rg = (hi - lo) || 1, pxp = Math.max(0, Math.min(100, ((Q.price - lo) / rg) * 100)), mp = ((AN.targetMeanPrice - lo) / rg) * 100, up = (AN.targetMeanPrice / Q.price - 1) * 100;
     return panel({ id: 'analyst', fn: 'ANR', title: 'Analysts', meta: `${tot} ratings · ${AN.numberOfAnalysts} price targets`, body: `<div class="pad"><div class="rstack" role="img" aria-label="Ratings: ${cols.map((c) => c[0] + ' ' + c[1]).join(', ')}">${cols.map((c) => `<i style="flex:${c[1]};background:${c[2]}"></i>`).join('')}</div>
-      <div class="ratings">${cols.map((c) => `<span><b>${c[1]}</b>${c[0]}</span>`).join('')}</div><div style="margin-top:10px;display:flex;justify-content:space-between;font:500 11px var(--mono)"><span class="mut">Consensus</span><span>${esc(AN.recommendation.toUpperCase())}</span></div>
+      <div class="ratings">${cols.map((c) => `<span><b>${c[1]}</b>${c[0]}</span>`).join('')}</div><div style="margin-top:10px;display:flex;justify-content:space-between;font:500 11px var(--mono)"><span class="mut">Consensus</span><span>${esc(String(AN.recommendation || '—').replace(/_/g, ' ').toUpperCase())}</span></div>
       <div class="pt-track" role="img" aria-label="Price target low ${lo}, mean ${nf(AN.targetMeanPrice)}, high ${hi}; price ${nf(Q.price)}"><i class="px" style="left:${pxp.toFixed(1)}%"></i><em style="left:${pxp.toFixed(1)}%;color:var(--acc)">PX</em><i style="left:${mp.toFixed(1)}%;height:8px;top:-2px;background:var(--ink2)"></i><em style="left:${mp.toFixed(1)}%;top:10px">MEAN</em></div>
       <div class="rl" style="margin-top:12px"><span>Low ${px(lo)}</span><span>Mean ${px(AN.targetMeanPrice)}</span><span>High ${px(hi)}</span></div><div style="margin-top:6px;font:500 11px var(--mono)" class="${cl(up)}">${arrow(up)} ${sg(up, 1, '%')} to the mean target</div></div>` });
   },
   signals(C) {
-    const { Q, AN, EARN } = C, pos52 = (Q.price - Q.yearLow) / (Q.yearHigh - Q.yearLow), vs50 = (Q.price / Q.priceAvg50 - 1) * 100, vs200 = (Q.price / Q.priceAvg200 - 1) * 100, beats = EARN.filter((e) => e.epsActual > e.epsEstimate).length;
-    const rows = [['Price vs 50-day', vs50 < 0 ? 'bear' : 'bull', `${sg(vs50, 1, '%')} (${nf(Q.priceAvg50)})`], ['Price vs 200-day', vs200 < 0 ? 'bear' : 'bull', `${sg(vs200, 1, '%')} (${nf(Q.priceAvg200)})`], ['52-week position', pos52 > 0.8 ? 'bull' : pos52 < 0.2 ? 'bear' : 'neu', Math.round(pos52 * 100) + '% of range'],
-      ['Analyst consensus', ['buy', 'strong_buy'].indexOf(AN.recommendation) >= 0 ? 'bull' : ['sell', 'strong_sell', 'underperform'].indexOf(AN.recommendation) >= 0 ? 'bear' : 'neu', AN.recommendation.toUpperCase()], ['EPS surprises', beats >= 3 ? 'bull' : beats <= 1 ? 'bear' : 'neu', `${beats} of ${EARN.length} beat`]];
+    const { Q, AN, EARN } = C;
+    const say = (r) => (r.word ? esc(r.word) : r.of ? `${r.beats} of ${r.of} beat` : r.level ? `${sg(r.pct, 1, '%')} (${nf(r.level)})` : Math.round(r.pct) + '% of range');
+    const rows = signalRows(Q, AN, EARN).map((r) => [r.label, r.tone, say(r)]);
+    if (!rows.length) return '';
     const cnt = { bull: 0, bear: 0, neu: 0 }; rows.forEach((r) => { cnt[r[1]]++; });
     const L = { bull: 'BULLISH', bear: 'BEARISH', neu: 'NEUTRAL' };
     return panel({ id: 'signals', fn: 'SIG', title: 'Signals', meta: 'illustrative', body: `<div class="sum">${cnt.bull} bullish · ${cnt.bear} bearish · ${cnt.neu} neutral</div>${rows.map((r) => `<div class="sig"><span class="badge ${r[1]}">${L[r[1]]}</span><span>${r[0]}</span><span class="num mut">${r[2]}</span></div>`).join('')}` });
   },
   fin(C) {
     const { INC, CF } = C, yrs = INC.map(fy);
-    const g = (a, k, i) => (i ? ((a[i][k] / a[i - 1][k] - 1) * 100) : null);
+    // 'n/m' (not meaningful) where the year before was a loss or nothing.
+    const g = (a, k, i) => (i ? growth(a[i][k], a[i - 1][k]) ?? 'n/m' : null);
     const heat = (v) => (v == null ? '' : ` hc ${cl(v)}" style="--h:${Math.min(32, Math.abs(v) * 1.6).toFixed(0)}%`);
-    const grow = (label, arr) => `<tr class="sub"><td>${label}</td>${arr.map((v) => `<td class="${v == null ? 'mut' : cl(v)}${v == null ? '' : heat(v)}">${v == null ? '—' : arrow(v) + ' ' + sg(v, 1, '%')}</td>`).join('')}<td></td></tr>`;
+    const grow = (label, arr) => `<tr class="sub"><td>${label}</td>${arr.map((v) => (typeof v !== 'number' ? `<td class="mut">${v || '—'}</td>` : `<td class="${cl(v)}${heat(v)}">${arrow(v) + ' ' + sg(v, 1, '%')}</td>`)).join('')}<td></td></tr>`;
     const pctRow = (label, arr) => `<tr class="sub"><td>${label}</td>${arr.map((v) => `<td>${nf(v, 1)}%</td>`).join('')}<td></td></tr>`;
     const row = (label, vals, sp, col) => `<tr><td>${label}</td>${vals.map((v) => `<td>${v}</td>`).join('')}<td>${sp ? spark(sp, col || 'var(--s1)') : ''}</td></tr>`;
     const rev = INC.map((x) => x.revenue), ni = INC.map((x) => x.netIncome), fc = CF.map((x) => x.freeCashFlow);
@@ -274,8 +297,7 @@ const APANELS = {
     return panel({ id: 'bal', fn: 'BAL', title: 'Balance sheet', meta: fy(b) + ' · $B', body: kvRows([['Cash', bn(b.cashAndCashEquivalents)], ['Total debt', bn(b.totalDebt)], ['Net debt', bn(b.netDebt)], ['Equity', bn(b.totalStockholdersEquity)], ['Assets', bn(b.totalAssets)], ['Liabilities', bn(b.totalLiabilities)], ['Current ratio', nf(cr) + 'x'], ['Debt / equity', nf(de) + 'x']]) });
   },
   earn(C) {
-    const e = C.EARN, mx = Math.max(...e.map((x) => Math.max(x.epsActual, x.epsEstimate)));
-    return panel({ id: 'earn', fn: 'EE', title: 'Earnings', meta: 'EPS vs estimate', span: C.span, body: e.map((x) => `<div class="eq"><span class="mut">${dDay(x.date.slice(0, 10), { month: 'short', year: '2-digit' })}</span><span class="eb" role="img" aria-label="Actual ${x.epsActual}, estimate ${x.epsEstimate}"><i class="a" style="width:${(x.epsActual / mx * 100).toFixed(0)}%"></i><i class="e" style="width:${(x.epsEstimate / mx * 100).toFixed(0)}%"></i></span><span class="${cl(x.surprisePercent)}">${arrow(x.surprisePercent)} ${sg(x.surprisePercent * 100, 1, '%')}</span></div>`).join('') + '<div class="leg"><span><i style="border-color:var(--s1)"></i>Actual</span><span><i style="border-color:var(--line2)"></i>Estimate</span></div>' });
+    return panel({ id: 'earn', fn: 'EE', title: 'Earnings', meta: 'EPS vs estimate', span: C.span, body: epsRows(C.EARN) + epsLegend(C.EARN, 'Actual') });
   },
   peers(C) {
     const rows = C.PEERS.filter(symOk);
@@ -290,7 +312,7 @@ const APANELS = {
 VIEWS.analysis = {
   label: 'Analysis',
   render(arg) {
-    const sym = (arg || S.sym).toUpperCase();
+    const sym = canonicalSymbol(arg || S.sym);
     const C = actx(sym);
     if (!C) {
       const lite = quickQuote(sym); if (lite) { AC = null; return lite; }
@@ -339,7 +361,7 @@ VIEWS.macro = {
   render() {
     const yc = yieldCurve();
     const banks = D.centralBanks.map((b) => tr([esc(b.name), `<span class="mut">${esc(b.country)}</span>`, nf(b.rate, 2) + '%', dDay(b.asOf, { month: 'short', day: 'numeric', year: 'numeric' })]));
-    const rels = D.releases.map((r) => tr([esc(r.event), esc(r.actual == null ? '—' : r.actual), esc(r.previous == null ? '—' : r.previous), { h: r.change == null ? '—' : sg(r.change, 2), c: cl(r.change) }, dDay(r.date, { month: 'short', day: 'numeric' }), impactBadge(r.impact)]));
+    const rels = D.releases.map((r) => tr([esc(r.event), esc(r.actual == null ? '—' : r.actual), esc(r.previous == null ? '—' : r.previous), { h: r.change == null ? '—' : String(r.actual).endsWith('K') ? sg(r.change, 0, 'K') : sg(r.change, 2), c: cl(r.change) }, dDay(r.date, { month: 'short', day: 'numeric' }), impactBadge(r.impact)]));
     const cal = D.calendar.map((e) => tr([dDay(e.date, { weekday: 'short', month: 'short', day: 'numeric' }), esc(e.event), `<span class="mut">${esc(e.country)}</span>`, impactBadge(e.impact)]));
     const ipo = D.ipos.map((i) => tr([esc(i.company), i.symbol ? `<b class="tk">${esc(i.symbol)}</b>` : '<span class="mut">—</span>', esc(i.exchange || '—'), dDay(i.date, { month: 'short', day: 'numeric' }), esc(i.priceRange || '—')]));
     return `<div class="b3">
@@ -355,20 +377,24 @@ const ALIAS = { AAPL: /\bApple\b|\bAAPL\b/, MSFT: /\bMicrosoft\b|\bMSFT\b/, NVDA
 const mentions = (title) => Object.keys(ALIAS).filter((s) => ALIAS[s].test(title)).slice(0, 4);
 const NS = { sym: 'ALL', src: 'ALL', q: '' };
 function newsList() {
-  const base = NS.sym==='Saved'?readingList():D.news[NS.sym] || D.news.ALL;
+  const base = NS.sym==='Saved'?readingList():NS.sym==='ALL'?D.news.ALL:D.news[NS.sym] || [];
   const q = NS.q.trim().toLowerCase();
   const items = base.filter((n) => (NS.src === 'ALL' || n.site === NS.src) && (!q || n.title.toLowerCase().indexOf(q) >= 0));
   if(!base.length&&NS.sym==='Saved')return empty('No saved headlines','Select a headline and choose Save headline.');
+  if (!base.length && NS.sym !== 'ALL') return empty(`No recent headlines for ${esc(NS.sym)}`, 'Try another company, or All for market headlines.');
   if (!items.length) return empty('No headlines match', 'Clear the search or choose another source.');
   return items.map((n) => `<div class="nws">${storyButton(n)}<span class="src">${mentions(n.title).map((s) => `<a class="badge neu" style="text-decoration:none" href="#analysis-${s.toLowerCase()}">${s}</a> `).join('')}${esc(n.site)} · ${rel(n.publishedDate)}</span></div>`).join('');
 }
 VIEWS.news = {
   label: 'News',
   render(arg) {
-    const a = (arg || '').toUpperCase(); NS.sym = a==='SAVED'?'Saved':D.news[a] ? a : 'ALL'; NS.src = 'ALL'; NS.q = '';
-    const sources = [...new Set((NS.sym==="Saved"?readingList():D.news[NS.sym] || D.news.ALL).map((n) => n.site))].sort();
+    const a = canonicalSymbol(arg), next = a === 'SAVED' ? 'Saved' : a && tickerLike(a) ? a : 'ALL';
+    if (next !== NS.sym) { NS.sym = next; NS.src = 'ALL'; NS.q = ''; }
+    const sources = [...new Set((NS.sym === 'Saved' ? readingList() : NS.sym === 'ALL' ? D.news.ALL : D.news[NS.sym] || []).map((n) => n.site))].sort();
+    if (NS.src !== 'ALL' && !sources.includes(NS.src)) NS.src = 'ALL';
+    const tabs = [...new Set(['ALL', ...FULLS, ...Object.keys(D.news), ...(NS.sym === 'Saved' ? [] : [NS.sym]), 'Saved'])];
     return `<div class="b3">
-    <div class="col">${panel({ id: 'nws', fn: 'N', title: 'Headlines', meta: '<span id="ncount"></span>', tools: seg('Company', [...Object.keys(D.news),'Saved'].map((k) => [k, k]), NS.sym, 'data-nsym'), body: `<div class="form"><label class="sr" for="nq">Search headlines</label><input class="inp" id="nq" type="search" placeholder="Search headlines" style="flex:1 1 200px" autocomplete="off"><label class="sr" for="nsrc">Source</label><select class="sel" id="nsrc" style="max-width:200px"><option value="ALL">All sources</option>${sources.map((s) => `<option>${esc(s)}</option>`).join('')}</select></div><div id="nlist" aria-live="polite">${newsList()}</div><div class="legalnote">Select a headline to save it or explore related coverage.</div>` })}</div>
+    <div class="col">${panel({ id: 'nws', fn: 'N', title: 'Headlines', meta: '<span id="ncount"></span>', tools: seg('Company', tabs.map((k) => [k, k]), NS.sym, 'data-nsym'), body: `<div class="form"><label class="sr" for="nq">Search headlines</label><input class="inp" id="nq" type="search" placeholder="Search headlines" value="${esc(NS.q)}" style="flex:1 1 200px" autocomplete="off"><label class="sr" for="nsrc">Source</label><select class="sel" id="nsrc" style="max-width:200px"><option value="ALL">All sources</option>${sources.map((s) => `<option${s === NS.src ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select></div><div id="nlist" aria-live="polite">${newsList()}</div><div class="legalnote">Select a headline to save it or explore related coverage.</div>` })}</div>
     <aside class="col rr" aria-label="Today">${fearPanel(false)}${watchMini(8)}${calPanel(6)}</aside></div>`;
   },
   mount() {

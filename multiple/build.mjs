@@ -19,7 +19,7 @@ const read = (...p) => readFileSync(path.join(HERE, ...p), 'utf8');
 import { ORIGIN, UPDATED, PAGES, CLIENT_ONLY, NOT_FOUND, sitemapXml, robotsTxt, llmsTxt } from './site.mjs';
 export { ORIGIN };
 const VENDOR = ['modelMath.js', 'modelFormat.js', 'numberInput.js', 'watchlistSymbol.js', 'modelDeals.js', 'modelBaseline.js', 'modelThreeStatement.js'];
-const LIB = ['datastore.mjs', 'adapters.mjs', 'sections.mjs', 'accounts.mjs', 'routes.mjs'];
+const LIB = ['datastore.mjs', 'adapters.mjs', 'search.mjs', 'earnings.mjs', 'sections.mjs', 'accounts.mjs', 'routes.mjs', 'symbols.mjs', 'metrics.mjs', 'stories.mjs'];
 const APP = ['core.js', 'viz.js', 'views-market.js', 'views-tools.js', 'views-personal.js', 'studio.js', 'overview.js', 'pro.js', 'history.js', 'account.js', 'refresh.js'];
 const FONTS = ['DM-Sans-400.ttf', 'DM-Sans-500.ttf', 'DM-Sans-600.ttf', 'DM-Sans-700.ttf', 'IBM-Plex-Mono-Medium.ttf'];
 
@@ -45,6 +45,8 @@ export function wrapModule(code) {
 
 const mark = (file) => read('identity', file).replace('<title>multiple</title>', '').replace('<svg ', '<svg class="mlogo" aria-hidden="true" width="32" height="24" ');
 
+const VIEW_OF = { dashboard: 'dash', earnings: 'earn', screener: 'screen', watchlist: 'watch' };
+
 // accountsUrl is for trying sign-in against a stand-in service; the real build leaves the account address alone.
 export function bundleJs({ accountsUrl } = {}) {
   const app = APP.map((f) => `/* ===== ${f} ===== */\n${read('src', f)}`).join('\n');
@@ -58,6 +60,8 @@ export function bundleJs({ accountsUrl } = {}) {
     app,
     'boot(); bindStudio();',
     '}',
+    // Each view keeps the title written for its address (the app's view names differ from the page keys for a few).
+    `const PAGE_TITLES = ${JSON.stringify(Object.fromEntries([...PAGES, ...CLIENT_ONLY, NOT_FOUND].map((p) => [VIEW_OF[p.key] || p.key, p.title])))};`,
     'startLive(runApp);',
   ];
   const js = parts.join('\n');

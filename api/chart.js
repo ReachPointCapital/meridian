@@ -122,6 +122,27 @@ const ttlFor = (timeframe) => CHART_TTL[timeframe] || CHART_TTL['1M'];
 
 const NOT_FOUND = /not found|no data found|delisted/i;
 
+// Intraday ranges ask Yahoo first: Polygon's free plan is a session behind, so a week of hours would stop yesterday.
+const sourceOrder = (timeframe) => (timeframe === '1D' || timeframe === '1W' ? ['yahoo', 'polygon'] : ['polygon', 'yahoo']);
+
+const SOURCES = {
+  async polygon(symbol, timeframe) {
+    const { from, to, multiplier, timespan } = getDateRange(timeframe);
+    const url = `https://api.polygon.io/v2/aggs/ticker/${encodeURIComponent(symbol)}/range/${multiplier}/${timespan}/${from}/${to}?adjusted=true&sort=asc&limit=5000&apiKey=${POLYGON_KEY}`;
+    const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
+    if (!response.ok) throw new Error(`Polygon responded ${response.status}`);
+    const results = (await response.json()).results || [];
+    if (results.length === 0) throw new Error('Polygon returned no results');
+    return results;
+  },
+  async yahoo(symbol, timeframe) {
+    const { period1, interval } = timeframeToYahooParams(timeframe);
+    const data = await yahooChart(symbol, period1, interval);
+    if (!data || data.length === 0) throw new Error('Yahoo returned no chart data');
+    return data;
+  },
+};
+
 async function handler(req, res) {
   const { symbol, timeframe = '1M' } = req.query;
   if (!symbol) return res.status(400).json({ error: 'symbol required' });
@@ -133,36 +154,18 @@ async function handler(req, res) {
     return res.json(cached);
   }
 
-  // Tier 1: Polygon
-  try {
-    const { from, to, multiplier, timespan } = getDateRange(timeframe);
-    const url = `https://api.polygon.io/v2/aggs/ticker/${encodeURIComponent(symbol)}/range/${multiplier}/${timespan}/${from}/${to}?adjusted=true&sort=asc&limit=5000&apiKey=${POLYGON_KEY}`;
-    const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
-    if (!response.ok) throw new Error(`Polygon responded ${response.status}`);
-    const data = await response.json();
-    const results = data.results || [];
-    if (results.length === 0) throw new Error('Polygon returned no results');
-    setCached(cacheKey, results, ttlFor(timeframe));
-    res.setHeader('X-Cache', 'MISS');
-    res.setHeader('X-Source', 'polygon');
-    return res.json(results);
-  } catch (e) {
-    console.error('Chart Tier1 (Polygon) failed:', redactUrl(e.message));
-  }
-
-  // Tier 2: Yahoo
   let yahooError;
-  try {
-    const { period1, interval } = timeframeToYahooParams(timeframe);
-    const data = await yahooChart(symbol, period1, interval);
-    if (!data || data.length === 0) throw new Error('Yahoo returned no chart data');
-    setCached(cacheKey, data, ttlFor(timeframe));
-    res.setHeader('X-Cache', 'MISS');
-    res.setHeader('X-Source', 'yahoo');
-    return res.json(data);
-  } catch (e) {
-    yahooError = e;
-    console.error('Chart Tier2 (Yahoo) failed:', redactUrl(e.message));
+  for (const source of sourceOrder(timeframe)) {
+    try {
+      const data = await SOURCES[source](symbol, timeframe);
+      setCached(cacheKey, data, ttlFor(timeframe));
+      res.setHeader('X-Cache', 'MISS');
+      res.setHeader('X-Source', source);
+      return res.json(data);
+    } catch (e) {
+      if (source === 'yahoo') yahooError = e;
+      console.error(`Chart (${source}) failed:`, redactUrl(e.message));
+    }
   }
 
   if (NOT_FOUND.test(yahooError.message)) return res.status(404).json({ error: 'Symbol not found' });
@@ -176,3 +179,4 @@ module.exports = withApi(handler, {
     return { sMaxAge: ttl, swr: ttl * 2 };
   },
 });
+module.exports.sourceOrder = sourceOrder;

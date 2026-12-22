@@ -161,13 +161,19 @@ function badge(sym){
   return `<span class="badgebox" aria-hidden="true">${glyph?`<svg viewBox="0 0 24 24">${glyph}</svg>`:esc(sym.slice(0,2))}</span>`;
 }
 function bookmarkLabel(on){return `${icon(on?'saved':'watch',16)}${on?'Watching':'Watch'}`}
+// When the company next reports, where the quote says. An unconfirmed date is marked as an estimate.
+function nextReportMetric(Q){
+ const next=Q.nextEarnings;if(!next)return [];
+ const when=next.estimated?' (est.)':next.time==='bmo'?' · before open':next.time==='amc'?' · after close':'';
+ return [['Next report',dDay(next.date,{month:'short',day:'numeric'})+when]];
+}
 function companyHeader(C){
  const {sym,Q,PR}=C, saved=store.get('watch',WATCH_DEFAULT).includes(sym);
  return `<section class="sheet firm">
    <div class="firmhead">${badge(sym)}<div><h2>${esc(PR.companyName||Q.name)} <em>${esc(sym)}</em></h2><span>${[Q.exchange,PR.sector,PR.industry].filter(Boolean).map(esc).join(' · ')}</span></div>
-   <div class="firmactions"><a class="action" href="#portfolio-${sym.toLowerCase()}">Add position</a><a class="action" href="#options-${sym.toLowerCase()}">Options</a><button class="action" data-bookmark="${esc(sym)}" aria-pressed="${saved}">${bookmarkLabel(saved)}</button>${C.full?`<a class="action primary" href="#models-dcf-${sym}">Open DCF ${icon('right',15)}</a>`:''}</div></div>
+   <div class="firmactions"><a class="action" href="#portfolio-${sym.toLowerCase()}">Add position</a><a class="action" href="#options-${sym.toLowerCase()}">Options</a><button class="action" data-bookmark="${esc(sym)}" aria-pressed="${saved}">${bookmarkLabel(saved)}</button>${C.full&&C.INC.length?`<a class="action primary" href="#models-dcf-${sym}">Open DCF ${icon('right',15)}</a>`:''}</div></div>
    <div class="metrics"><div><b>${px(Q.price)}</b><span class="${cl(Q.change)}">${sg(Q.change)} (${sg(Q.changesPercentage,2,'%')})</span></div>
-   ${[['Market cap',big(Q.marketCap)],['P/E ratio',nf(Q.pe)],['Forward P/E',nf(Q.forwardPE)],['Volume',vol(Q.volume)],['52-week range',nf(Q.yearLow)+' – '+nf(Q.yearHigh)]].map(([k,v])=>`<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
+   ${[['Market cap',big(Q.marketCap)],['P/E ratio',nf(Q.pe)],['Forward P/E',nf(Q.forwardPE)],['Volume',vol(Q.volume)],['52-week range',nf(Q.yearLow)+' – '+nf(Q.yearHigh)],...nextReportMetric(Q)].map(([k,v])=>`<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
  </section>`;
 }
 function quickQuote(sym){

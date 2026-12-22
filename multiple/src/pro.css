@@ -411,3 +411,12 @@ html[data-layout=pro][data-theme=light]{--bg:#eef1f6;--panel2:#f5f7fb;--line2:#d
 
 /* a sector bar can be wider than its track when one sector moves far more than the rest; it is clipped, not drawn over the value */
 .sectorrow .meter{overflow:hidden}
+
+/* a loss-making quarter: same length as an equal profit, in red */
+.eb i.a.neg{background:var(--down)}
+.eb i.e.neg{background:color-mix(in srgb,var(--down) 40%,var(--line2))}
+
+/* earnings calendar: names read from the left; on a phone the ticker is enough and the figures stay on screen */
+#etable .tbl th:nth-child(2),#etable .tbl td:nth-child(2){text-align:left}
+@media(max-width:520px){#etable .tbl th:nth-child(2),#etable .tbl td:nth-child(2){display:none}}
+@media(max-width:520px){#etable .tbl th,#etable .tbl td{padding-left:7px;padding-right:7px}}

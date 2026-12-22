@@ -126,3 +126,54 @@ test('earningsSymbols picks the covered US names, biggest expected revenue first
   assert.deepEqual(earningsSymbols(rows, 2), ['BRK-B', 'BIG']);
   assert.deepEqual(earningsSymbols(null, 10), []);
 });
+
+const { nextReport, quoteEarningsRows, mergeEarnings } = require('../api/_calendar');
+// 8:30 and 16:00 New York time in winter are 13:30 and 21:00 UTC.
+const quoteFor = (symbol, at, estimate = false, extra = {}) => ({ symbol, longName: `${symbol} Inc.`, marketCap: 1e9, earningsTimestampStart: new Date(at), isEarningsDateEstimate: estimate, ...extra });
+
+test('a quote gives the next report date in New York, the time of day only once it is confirmed', () => {
+  assert.deepEqual(nextReport(quoteFor('JPM', '2027-01-14T13:30:00Z'), '2026-12-21'), { date: '2027-01-14', time: 'bmo', estimated: false });
+  assert.deepEqual(nextReport(quoteFor('AAPL', '2027-01-28T21:00:00Z', true), '2026-12-21'), { date: '2027-01-28', time: 'unknown', estimated: true });
+  assert.equal(nextReport(quoteFor('X', '2027-01-28T21:00:00Z'), '2026-12-21').time, 'amc');
+  assert.equal(nextReport(quoteFor('OLD', '2026-10-28T20:00:00Z'), '2026-12-21'), null); // already reported
+  assert.equal(nextReport({ symbol: 'NONE' }, '2026-12-21'), null);
+  assert.equal(nextReport({ symbol: 'SEC', earningsTimestampStart: 1800000000 }, '2026-12-21').date, '2027-01-15'); // seconds
+});
+
+test('quote rows fall inside the window and carry what the calendar row carries', () => {
+  const rows = quoteEarningsRows([quoteFor('IN', '2027-01-14T13:30:00Z'), quoteFor('LATE', '2027-06-01T13:30:00Z'), { symbol: 'NONE' }, null], { from: '2026-12-01', to: '2027-03-01', today: '2026-12-21' });
+  assert.deepEqual(rows, [{ symbol: 'IN', name: 'IN Inc.', date: '2027-01-14', epsEstimate: null, epsActual: null, revenueEstimate: null, revenueActual: null, fiscalDateEnding: null, time: 'bmo', marketCap: 1e9, estimated: false }]);
+});
+
+test('the calendar row wins, the quote fills gaps, and a past report does not hide the next one', () => {
+  const listed = [
+    { symbol: 'JPM', date: '2027-01-14', epsEstimate: 5, time: 'unknown', marketCap: 8e11 },
+    { symbol: 'COST', date: '2026-12-10', epsEstimate: 4, epsActual: 4.2, time: 'unknown', marketCap: 4e11 },
+  ];
+  const quoted = [
+    { symbol: 'JPM', date: '2027-01-14', epsEstimate: null, time: 'bmo', marketCap: 8e11 },
+    { symbol: 'COST', date: '2027-03-04', epsEstimate: null, time: 'unknown', marketCap: 4e11 },
+    { symbol: 'GS', date: '2027-01-14', epsEstimate: null, time: 'bmo', marketCap: 2e11 },
+  ];
+  const rows = mergeEarnings(listed, quoted);
+  assert.deepEqual(rows.map((r) => `${r.symbol}@${r.date}`), ['COST@2026-12-10', 'JPM@2027-01-14', 'GS@2027-01-14', 'COST@2027-03-04']);
+  assert.equal(rows[1].epsEstimate, 5);
+  assert.equal(rows[1].time, 'bmo');
+  assert.equal(listed[0].time, 'unknown'); // inputs are left alone
+});
+
+const { needingEstimates, fillEstimates } = require('../api/_calendar');
+const at = (symbol, date, extra = {}) => ({ symbol, date, epsEstimate: null, revenueEstimate: null, marketCap: 1, ...extra });
+
+test('estimates are looked up for the soonest, largest reports that lack one', () => {
+  const rows = [at('LATER', '2027-02-01'), at('PAST', '2026-12-10'), at('SMALL', '2027-01-14'), at('BIG', '2027-01-14', { marketCap: 9 }), at('HAS', '2027-01-06', { epsEstimate: 1 })];
+  assert.deepEqual(needingEstimates(rows, '2026-12-21', 3), ['BIG', 'SMALL', 'LATER']);
+});
+
+test('an estimate is used only for the same report, and never overwrites the calendar’s own', () => {
+  const rows = [at('JPM', '2027-01-14'), at('OLD', '2027-03-20'), at('OWN', '2027-01-14', { epsEstimate: 2 })];
+  const feed = (eps) => ({ earningsDate: [new Date('2027-01-14T13:30:00Z')], earningsAverage: eps, revenueAverage: 50 });
+  const out = fillEstimates(rows, new Map([['JPM', feed(5.82)], ['OLD', feed(9)], ['OWN', feed(3)]]));
+  assert.deepEqual(out.map((r) => [r.symbol, r.epsEstimate, r.revenueEstimate]), [['JPM', 5.82, 50], ['OLD', null, null], ['OWN', 2, 50]]);
+  assert.equal(rows[0].epsEstimate, null); // the input is left alone
+});

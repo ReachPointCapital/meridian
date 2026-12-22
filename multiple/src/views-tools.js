@@ -27,7 +27,8 @@ const rnd1 = (v) => Math.round(v * 10) / 10;
 /* ---------- company context for the models ---------- */
 const MCACHE = {};
 function mctx(sym) {
-  if (MCACHE[sym]) return MCACHE[sym];
+  // Built again when the price has moved (a refresh), so "current" means current.
+  if (MCACHE[sym] && MCACHE[sym].Q.price === QUOTE[sym]?.price) return MCACHE[sym];
   const fn = D.fin[sym], Q = QUOTE[sym]; if (!fn || !Q) return null;
   const base = companyBaseline({ income: fn.incomeStatement, cashFlow: fn.cashFlow, balanceSheet: fn.balanceSheet, keyStats: fn.keyStats, quote: Q });
   const M = { sym, Q, fn, base, KS: fn.keyStats, assess: assessFinancials(fn, new Date(NOW)), scen: anchorScenarios(SCENARIOS, base), INC: hasData(fn.incomeStatement) };
@@ -37,9 +38,8 @@ const TS = store.get('models',{});
 const tidy = (o) => { Object.keys(o).forEach((k) => { if (typeof o[k] === 'number' && k[0] !== '_' && isFinite(o[k])) o[k] = Math.round(o[k] * 100) / 100; }); return o; };
 const tstate = (tool,sym,init)=>{
   const k=tool+':'+sym, defaults=tidy(init()), saved=TS[k];
-  if(saved && (Object.keys(defaults).some(f=>typeof defaults[f]==='number'&&!Number.isFinite(saved[f]))||
-      (tool==='master' && !SCENARIOS[saved._sc]) ||
-      (tool==='ma' && (!MODELABLE.includes(saved._tgt)||saved._tgt===sym)))){
+  if(tool==='ma' && saved && !saved._tgt) saved._tgt=maTarget(sym); // saved before there was a choice to make
+  if(badModelState(tool, saved, defaults, { scenarios: SCENARIOS.length, self: sym })){
     badSave();delete TS[k];
   }
   const values=TS[k] ||= defaults;
@@ -60,6 +60,7 @@ function dcfProblem(reason, g, w) {
     'no-shares': 'No share count is available for this ticker (no market cap or price), so the enterprise and equity values are shown without a per-share price.',
   })[reason] || null;
 }
+const belowZero = (price) => (price != null && price < 0 ? note('On these assumptions the cash flows are worth less than the debt, which puts the shares below zero. A share cannot be worth less than nothing: read it as no value on these inputs.', 'bad') : '');
 function dcfCalc(M, v) {
   const proj = projectOperating(M.base.lastRevenue, v, 5), w = computeWacc(v), fcffs = proj.map((p) => p.fcff);
   const common = { fcffs, wacc: w.wacc, termGrowth: v.termGrowth, netDebt: M.base.netDebt, shares: M.base.sharesOut };
@@ -88,6 +89,19 @@ function compsData(M) {
   return { rows, med, source: D.full[M.sym] ? 'the sector peer list' : 'the peer list' };
 }
 
+/* ---------- other companies a tool needs ---------- */
+const peersOf = (sym) => (D.full[sym]?.peers || []).filter((s) => s !== sym);
+const maTarget = (sym) => { const t = TS['ma:' + sym]?._tgt; return t && t !== sym ? t : sym !== 'AMD' ? 'AMD' : 'TSLA'; };
+const loadOther = (sym) => Promise.all([loadQuotes(dataGet, [sym], D), loadFinancials(dataGet, sym, D)]);
+async function modelExtras(tool, sym) {
+  if (tool === 'master' || tool === 'comps') {
+    const peers = peersOf(sym);
+    await loadQuotes(dataGet, peers, D);
+    if (tool === 'comps') await Promise.all(peers.map((s) => loadFinancials(dataGet, s, D)));
+  }
+  if (tool === 'ma') await loadOther(maTarget(sym));
+}
+
 /* ---------- tool definitions: init(M) -> values, inputs(M,v) -> html, out(M,v) -> html ---------- */
 const T = {};
 
@@ -103,7 +117,7 @@ T.dcf = {
     const head = `<th scope="col">FY${M.base.lastYear || ''}A</th>${yl.map((y) => `<th scope="col">${y}</th>`).join('')}`;
     const row = (label, a, key, cls) => `<tr class="${cls || ''}"><td>${label}</td><td>${a == null ? '' : cell$(a)}</td>${proj.map((p) => `<td>${cell$(p[key])}</td>`).join('')}</tr>`;
     const grid = `<div class="sens" style="grid-template-columns:repeat(6,minmax(0,1fr))" role="table" aria-label="Implied price by WACC and terminal growth"><div class="h" role="columnheader">WACC ↓ / g →</div>${sens.growths.map((g) => `<div class="h" role="columnheader">${fmtPct(g)}</div>`).join('')}${sens.prices.map((rowp, i) => `<div class="h" role="rowheader">${fmtPct(sens.waccs[i], 2)}</div>${rowp.map((p, j) => `<div role="cell" class="${p == null ? '' : price && p >= price ? 'hit' : 'miss'}${i === 2 && j === 2 ? ' base' : ''}">${p == null ? '—' : fmtPS(p)}</div>`).join('')}`).join('')}</div>`;
-    return `${probl ? note(probl, val.reason === 'no-shares' ? 'info' : 'bad') : ''}${assumedNote(M)}${kp}
+    return `${probl ? note(probl, val.reason === 'no-shares' ? 'info' : 'bad') : ''}${belowZero(val.price)}${assumedNote(M)}${kp}
     ${panel({ id: 'dproj', fn: 'DCF', title: 'Free cash flow projection', meta: '$ billions', body: `<div class="scroll"><table class="tbl"><thead><tr><th scope="col">Line</th>${head}</tr></thead><tbody>${row('Revenue', last0.revenue, 'rev')}${row('Gross profit',last0.grossProfit,'gp')}${row('Net income',last0.netIncome,'ni')}${row('EBITDA', last0.ebitda, 'ebitda')}${row('D&A', null, 'daa')}${row('EBIT', last0.ebit != null ? last0.ebit : last0.operatingIncome, 'ebit')}${row('NOPAT', null, 'nopat')}${row('Capex', null, 'capex')}${row('Working capital', null, 'nwc')}${row('Free cash flow (FCFF)', null, 'fcff', 'tot')}</tbody></table></div><div class="legend">Gross and net margins drive the profit rows. Free cash flow starts from EBITDA and reflects taxes, investment and working capital.</div>` })}
     <div class="two"><div class="col">${panel({ id: 'wacc', fn: 'WACC', title: 'Discount rate', body: kvRows([['Cost of equity', fmtPct(w.costEquity, 2)], ['After-tax cost of debt', fmtPct(w.afterTaxDebt, 2)], ['Equity weight', fmtPct(w.equityPct)], ['Debt weight', fmtPct(w.debtPct)], ['WACC', `<b>${fmtPct(w.wacc, 2)}</b>`]]) })}</div>
     <div class="col">${panel({ id: 'sens', fn: 'SENS', title: 'Sensitivity', meta: 'implied price', body: `<div class="pad" style="padding:6px">${grid}</div><div class="legend">Green: above the current price. Red: below. Outlined: your assumptions. Blank: growth reaches the discount rate.</div>` })}</div></div>`;
@@ -191,7 +205,7 @@ T.stmt = {
       body = [['Net income', 'ni'], ['D&A', 'daa'], ['Stock compensation', 'sbc'], ['Receivables', 'chgAR'], ['Inventory', 'chgInv'], ['Payables', 'chgAP'], ['Other operating', 'chgOtherOperating'], ['Cash from operations', 'cfo', 'tot'], ['Capex', 'capex'], ['Acquisitions', 'acquisitions'], ['Other investing', 'otherInvesting'], ['Cash from investing', 'cfi', 'tot'], ['Debt issued / repaid', 'debtIssuance'], ['Dividends', 'divPaid'], ['Buybacks', 'shareRepurchases'], ['Other financing', 'otherFinancing'], ['Cash from financing', 'cff', 'tot'], ['Net change in cash', 'netChange', 'tot'], ['Ending cash', 'endCash', 'tot']].map((x) => mk(x[0], C, x[1], x[2])).join('');
     }
     const chk = res.bs.map((b) => b.balCheck);
-    return `${!opening.hasData ? note('This company reports no balance sheet, so the three statements cannot be linked.', 'bad') : ''}${fl.negativePPE ? note('Projected net property, plant and equipment falls below zero in '+yl[res.bs.findIndex(b=>b.ppeNet<0)]+'. This model charges all depreciation and amortization against fixed assets. Review capital spending and amortization before relying on the forecast.', 'bad'):''}${fl.negativeCash ? note(`Cash goes negative in ${yl[fl.firstNegativeCashYear - 1]}. Raise debt issuance, cut buybacks or lower capex.`, 'bad') : ''}${fl.debtRepaymentCapped ? note('A debt repayment was larger than the debt outstanding, so it was held to the balance.', 'info') : ''}${Math.abs(opening.openingDiff) > 1 ? note(`The reported balance sheet does not quite add up (a gap of ${fmtB(opening.openingDiff)}); the gap is held in other non-current liabilities so the opening sheet balances.`, 'info') : ''}
+    return `${M.base.assumed.includes('grossMargin') ? note('This company does not break out its costs the way this model expects (common for banks and insurers), so these projections are unlikely to mean much.', 'bad') : ''}${!opening.hasData ? note('This company reports no balance sheet, so the three statements cannot be linked.', 'bad') : ''}${fl.negativePPE ? note('Projected net property, plant and equipment falls below zero in '+yl[res.bs.findIndex(b=>b.ppeNet<0)]+'. This model charges all depreciation and amortization against fixed assets. Review capital spending and amortization before relying on the forecast.', 'bad'):''}${fl.negativeCash ? note(`Cash goes negative in ${yl[fl.firstNegativeCashYear - 1]}. Raise debt issuance, cut buybacks or lower capex.`, 'bad') : ''}${fl.debtRepaymentCapped ? note('A debt repayment was larger than the debt outstanding, so it was held to the balance.', 'info') : ''}${Math.abs(opening.openingDiff) > 1 ? note(`The reported balance sheet does not quite add up (a gap of ${fmtB(opening.openingDiff)}); the gap is held in other non-current liabilities so the opening sheet balances.`, 'info') : ''}
     ${kpis([['Revenue ' + yl[2], fmtB(res.is[2].rev), fmtUpside(upsidePct(res.is[2].rev, M.base.lastRevenue)) + ' vs last year A'], ['Net income ' + yl[2], fmtB(res.is[2].ni), `${fmtPct(res.is[2].rev ? res.is[2].ni / res.is[2].rev * 100 : null)} margin`], ['Ending cash ' + yl[2], fmtB(res.cf[2].endCash), 'from the cash flow statement'], ['Balance check', fl.balanced ? 'Balanced' : 'Off', fl.balanced ? `max gap ${fmtB(Math.max(...chk))}` : 'assets ≠ liabilities + equity', fl.balanced ? 'up' : 'down']])}
     ${panel({ id: 'stmt', fn: 'FS', title: 'Projected statements', meta: '$ billions', tools: seg('Statement', [['is', 'Income'], ['bs', 'Balance sheet'], ['cf', 'Cash flow']], tab, 'data-stab'), body: `<div class="scroll"><table class="tbl"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>` })}`;
   },
@@ -199,8 +213,8 @@ T.stmt = {
 
 /* M&A */
 T.ma = {
-  init: (M) => ({ _tgt: MODELABLE.indexOf('AMD') >= 0 && M.sym !== 'AMD' ? 'AMD' : 'TSLA', premium: 30, cashPct: 50, cashIntRate: 5, synergies: 0, writeups: 0, feePct: 1.5, taxRate: M.base.taxRate }),
-  inputs: (M, v) => `<div class="fld"><label for="tgt">Target</label><select class="sel" id="tgt" data-tgt>${MODELABLE.filter((s) => s !== M.sym).map((s) => `<option${s === v._tgt ? ' selected' : ''}>${s}</option>`).join('')}</select></div><div class="subh">Deal</div>${F('premium', 'Offer premium', v.premium)}${F('cashPct', 'Paid in cash', v.cashPct)}${F('cashIntRate', 'Cost of cash', v.cashIntRate)}${F('feePct', 'Fees % of deal', v.feePct)}<div class="subh">Synergies</div>${F('synergies', 'Pre-tax synergies', v.synergies, '$M')}${F('writeups', 'Write-up depreciation', v.writeups, '$M')}${F('taxRate', 'Tax rate', v.taxRate)}`,
+  init: (M) => ({ _tgt: maTarget(M.sym), premium: 30, cashPct: 50, cashIntRate: 5, synergies: 0, writeups: 0, feePct: 1.5, taxRate: M.base.taxRate }),
+  inputs: (M, v) => `<div class="fld"><label for="tgt">Target</label><select class="sel" id="tgt" data-tgt>${[...new Set([v._tgt, ...peersOf(M.sym), ...FULLS, ...MODELABLE])].filter((s) => s !== M.sym).map((s) => `<option${s === v._tgt ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select></div><div class="subh">Deal</div>${F('premium', 'Offer premium', v.premium)}${F('cashPct', 'Paid in cash', v.cashPct)}${F('cashIntRate', 'Cost of cash', v.cashIntRate)}${F('feePct', 'Fees % of deal', v.feePct)}<div class="subh">Synergies</div>${F('synergies', 'Pre-tax synergies', v.synergies, '$M')}${F('writeups', 'Write-up depreciation', v.writeups, '$M')}${F('taxRate', 'Tax rate', v.taxRate)}`,
   out(M, v) {
     const A = M, Tg = mctx(v._tgt);
     if (!Tg) return note('Financial statements for the target are unavailable.', 'bad');
@@ -244,7 +258,7 @@ T.master = {
     const AN = D.full[M.sym] && D.full[M.sym].analyst; if (AN) rows.push({ label: 'Analyst targets', lo: AN.targetLowPrice, hi: AN.targetHighPrice, base: AN.targetMeanPrice });
     const dcfProb = dcfProblem(val.reason, v.termGrowth, w.wacc);
     const kp = kpis([['DCF value', val.price != null ? fmtPS(val.price) : '—', fmtUpside(upsidePct(val.price, price)) + ' vs current', cl(upsidePct(val.price, price))], ['LBO IRR', lbo.valid ? fmtPct(lbo.irr) : '—', lbo.valid ? `${fmtX(lbo.moic, 2)} money multiple` : 'not available'], ['Peer P/E value', C.med.pe && M.Q.eps > 0 ? fmtPS(C.med.pe * M.Q.eps) : '—', C.med.pe ? `median ${fmtX(C.med.pe)}` : ''], ['WACC', fmtPct(w.wacc, 2), `terminal growth ${fmtPct(v.termGrowth)}`], ['Current price', fmtPS(price), esc(M.sym)],['Year 1 net income',fmtB(proj[0].ni),fmtPct(v.netMargin)+' net margin']]);
-    return `${dcfProb && val.reason !== 'no-shares' ? note(dcfProb, 'bad') : ''}${assumedNote(M)}${kp}${panel({ id: 'ff', fn: 'FF', title: 'Valuation football field', meta: `scenario: ${esc(M.scen[v._sc].name)}`, body: football(rows, price) })}
+    return `${dcfProb && val.reason !== 'no-shares' ? note(dcfProb, 'bad') : ''}${belowZero(val.price)}${assumedNote(M)}${kp}${panel({ id: 'ff', fn: 'FF', title: 'Valuation football field', meta: `scenario: ${esc(M.scen[v._sc].name)}`, body: football(rows, price) })}
     <div class="legend">Each bar is the price a method suggests under the assumptions on the left. The DCF range is ±0.5 point on the discount rate and terminal growth. The peer bar spans the middle half of peer P/E ratios, so one extreme peer does not stretch it. The LBO bar is the price a buyer could pay for a 25% (low) to 20% (high) return.</div>`;
   },
 };
@@ -275,10 +289,10 @@ function paintTool() {
 VIEWS.models = {
   label: 'Models',
   render(arg) {
-    const parsed = parseModelArg(arg, Object.keys(T)), tool = parsed.tool || S.mtool, sym = parsed.sym || S.msym;
+    const parsed = parseModelArg(arg, Object.keys(T)), tool = parsed.tool || S.mtool, sym = canonicalSymbol(parsed.sym || S.msym);
     S.mtool = tool; CUR = null;
     const M = mctx(sym);
-    if (!M) { S.msym = D.fin[S.msym] ? S.msym : 'AAPL'; return `<div class="stack">${modelsHead(tool, sym)}${panel({ id: 'mnf', title: esc(sym), body: empty(symOk(sym) ? `${esc(sym)} has no financial statements` : `We could not find ${esc(sym)}`, 'Valuation models need reported financials, which ETFs, currencies and crypto do not have. Try a company such as AAPL.') })}</div>`; }
+    if (!M) { S.msym = D.fin[S.msym] ? S.msym : 'AAPL'; return `<div class="stack">${modelsHead(tool, sym)}${panel({ id: 'mnf', title: esc(sym), body: symOk(sym) && !D.fin[sym] ? empty(`${esc(sym)}'s financial statements are unavailable right now`, 'The data feed did not answer. Try again in a minute.') : empty(symOk(sym) ? `${esc(sym)} has no financial statements` : `We could not find ${esc(sym)}`, 'Valuation models need reported financials, which ETFs, currencies and crypto do not have. Try a company such as AAPL.') })}</div>`; }
     S.msym = sym;
     if (M.assess.status === 'empty') return `<div class="stack">${modelsHead(tool, sym)}${note('This ticker reports no usable statements, so the models cannot run on it.', 'bad')}</div>`;
     const v = tstate(tool, sym, () => T[tool].init(M)); CUR = { M, tool, v };
@@ -286,13 +300,18 @@ VIEWS.models = {
   },
   mount() {
     $('#msym').onchange = e => go('models', S.mtool + '-' + e.currentTarget.value);
-    $('#mqform').onsubmit = (e) => { e.preventDefault(); const v = $('#mq').value.trim().toUpperCase(); if (tickerLike(v)) go('models', S.mtool + '-' + v); };
+    $('#mqform').onsubmit = (e) => { e.preventDefault(); const v = canonicalSymbol($('#mq').value); if (tickerLike(v)) go('models', S.mtool + '-' + v); };
     if (!CUR) return;
     useFields(CUR.v, SPEC, (k) => {
       if (CUR.tool === 'master' && MASTER_KEYS.concat(['grossMargin']).indexOf(k) >= 0 && CUR.v._sc !== 5) { CUR.v._sc = 5; $$('[data-scen]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.scen === '5')); const d = $('#scdesc'); if (d) d.textContent = CUR.M.scen[5].description; }
       paintTool();
     });
-    const tgt = $('[data-tgt]'); if (tgt) tgt.addEventListener('change', (e) => { CUR.v._tgt = e.target.value; paintTool(); });
+    const tgt = $('[data-tgt]'); if (tgt) tgt.addEventListener('change', async (e) => {
+      const now = CUR, pick = e.target.value; now.v._tgt = pick;
+      $('#mout').innerHTML = loadingScreen(pick);
+      await loadOther(pick); refreshDerived();
+      if (CUR === now && now.v._tgt === pick && $('#mout')) paintTool();
+    });
   },
   click(t) {
     if (!CUR) return;
@@ -361,16 +380,17 @@ function optOut() {
 VIEWS.options = {
   label: 'Options',
   render(arg) {
-    const sym = (arg || S.osym).toUpperCase();
+    const sym = canonicalSymbol(arg || S.osym);
     if (!symOk(sym)) return `<div class="stack">${panel({ id: 'onf', title: esc(sym), body: empty(`We could not find ${esc(sym)}`, 'Choose a listed ticker using the search bar.') })}</div>`;
-    if (OP.sym !== sym) { Object.assign(OP,store.get('option.'+sym,null)||{sym,v:optDefaults(sym),call:true,long:true}); }
+    if (OP.sym !== sym) { OP.spotEdited = false; Object.assign(OP,store.get('option.'+sym,null)||{sym,v:optDefaults(sym),call:true,long:true}); }
+    if (!OP.spotEdited) OP.v.S0 = QUOTE[sym].price;
     S.osym = sym; OP.v.days=Math.round(OP.v.days); OP.v.qty=Math.round(OP.v.qty); const v = OP.v, hv = histVol(sym);
     return `<div class="stack">${panel({ id: 'ohead', fn: 'OPT', title: 'Options pricer', meta: `${esc(sym)} · ${esc(NAMES[sym] || '')}`, tools: `<span class="mut" style="font:400 10.5px var(--mono)">Black-Scholes with dividend yield</span>`, body: `<div class="form"><label class="sr" for="osym">Underlying</label><select class="sel" id="osym" style="max-width:150px">${KNOWN.map((s) => `<option${s === sym ? ' selected' : ''}>${s}</option>`).join('')}</select>${seg('Option type', [['c', 'Call'], ['p', 'Put']], OP.call ? 'c' : 'p', 'data-otype')}${seg('Position', [['l', 'Buy'], ['s', 'Sell']], OP.long ? 'l' : 's', 'data-oside')}<span class="mut" style="font:400 10.5px var(--mono)">Spot ${nf(QUOTE[sym].price)} ${hv ? `· 1-year volatility ${nf(hv, 1)}%` : ''}</span></div>` })}
     <div class="tool"><div class="col">${panel({ id: 'oin', fn: 'IN', title: 'Inputs', tools: '<button type="button" class="btn sm" data-oreset>Reset</button>', body: `${F('S0', 'Underlying price', v.S0, '$')}${F('K', 'Strike', v.K, '$')}${F('days', 'Days to expiry', v.days, 'd')}${F('vol', 'Volatility', v.vol)}${F('rate', 'Risk-free rate', v.rate)}${F('div', 'Dividend yield', v.div)}${F('qty', 'Contracts', v.qty, '×')}` })}</div><div class="col" id="oout">${optOut()}</div></div></div>`;
   },
   mount() {
     if(!$('#osym'))return;
-    useFields(OP.v, SPEC, () => { updateOption(); });
+    useFields(OP.v, SPEC, (k) => { if (k === 'S0') OP.spotEdited = true; updateOption(); });
     $('#osym').addEventListener('change', (e) => { S.osym = e.target.value; go('options', e.target.value); });
   },
   click(t) {
@@ -396,7 +416,7 @@ function scRows() {
   const v = SC.v, q = SC.q.trim().toLowerCase();
   let rows = scUniverse().filter((r) => r.c >= v.minChg && r.c <= v.maxChg && r.p >= v.minPx && r.p <= v.maxPx && (SC.cap === 0 || (r.cap != null && r.cap >= SC.cap)) && (!q || r.s.toLowerCase().indexOf(q) >= 0 || String(r.n).toLowerCase().indexOf(q) >= 0));
   const k = SC.sort, key = { s: 's', n: 'n', p: 'p', c: 'c', cap: 'cap', pe: 'pe', vo: 'vo' }[k];
-  rows.sort((a, b) => { const x = a[key], y = b[key]; if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1; return (x < y ? -1 : x > y ? 1 : 0) * SC.dir; });
+  rows.sort((a, b) => { const x = a[key], y = b[key]; if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1; return (typeof x === 'string' ? x.localeCompare(y, 'en', { sensitivity: 'base' }) : x < y ? -1 : x > y ? 1 : 0) * SC.dir; });
   return rows;
 }
 function scTable() {

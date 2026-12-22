@@ -2,7 +2,8 @@ const { getCached, setCached } = require('./_cache');
 const { FMP_KEY, FMP_BASE } = require('./_helpers');
 const { yahooFullAnalysis, yahooAnalyst, yahooProfile, yahooEarnings, getQuoteMap } = require('./_yahoo');
 const { yf: yahooFinance } = require('./_yf');
-const { earningsSymbols, mapFmpEarnings } = require('./_calendar');
+const { earningsSymbols, mapFmpEarnings, newYorkDay, quoteEarningsRows, mergeEarnings, needingEstimates, fillEstimates } = require('./_calendar');
+const { HEATMAP_SYMBOLS } = require('./_heatmap');
 const { withApi, redactUrl } = require('./_api');
 
 const DAY = 86400000;
@@ -80,36 +81,33 @@ async function profile(req, res) {
 
 // ── earnings calendar ──
 // FMP's current endpoint is /stable/earnings-calendar (the old code called /stable/earning_calendar, which 404s).
-// It lists thousands of tickers, so names and market caps are looked up (batched) only for the covered US ones.
+// It lists part of the market; the large companies it misses get their next report date from their quotes.
 async function fmpEarnings(from, to) {
-  const response = await fetch(`${FMP_BASE}/earnings-calendar?from=${from}&to=${to}&apikey=${FMP_KEY}`, { signal: AbortSignal.timeout(6000) });
+  // Four seconds: the quote look-ups after this have to fit inside the function's ten.
+  const response = await fetch(`${FMP_BASE}/earnings-calendar?from=${from}&to=${to}&apikey=${FMP_KEY}`, { signal: AbortSignal.timeout(4000) });
   if (!response.ok) throw new Error(`FMP earnings responded ${response.status}`);
   const rows = await response.json();
   if (!Array.isArray(rows)) throw new Error('FMP earnings returned an unexpected payload');
-
-  const wanted = new Set(earningsSymbols(rows));
-  const quotes = await getQuoteMap([...wanted]).catch((e) => { warn('earnings names (Yahoo)', e); return new Map(); });
-  const names = new Map([...quotes].map(([symbol, q]) => [symbol, { name: q.longName || q.shortName || symbol, marketCap: q.marketCap ?? null }]));
-  return mapFmpEarnings(rows.filter((r) => wanted.has(r.symbol)), names);
+  return rows;
 }
 
-// Last resort when FMP is unavailable: the next report date for a fixed list of the largest companies.
-const MAJOR_TICKERS = ['AAPL', 'MSFT', 'GOOGL', 'AMZN', 'META', 'NVDA', 'TSLA', 'JPM', 'V', 'JNJ', 'WMT', 'PG', 'MA', 'HD', 'DIS', 'NFLX', 'ADBE', 'CRM', 'INTC', 'AMD'];
-
-async function majorEarnings(from, to) {
-  const settled = await Promise.allSettled(MAJOR_TICKERS.map((s) => yahooFinance.quoteSummary(s, { modules: ['calendarEvents', 'price'] })));
-  const rows = [];
-  settled.forEach((r, i) => {
-    if (r.status !== 'fulfilled') return;
-    const calendar = r.value?.calendarEvents?.earnings;
-    if (!calendar?.earningsDate?.[0]) return;
-    const date = isoDate(new Date(calendar.earningsDate[0]));
-    if (date < from || date > to) return;
-    const price = r.value.price;
-    const estimate = typeof calendar.epsEstimate === 'number' ? calendar.epsEstimate : calendar.epsEstimate?.raw ?? null;
-    rows.push({ symbol: MAJOR_TICKERS[i], name: price?.longName || price?.shortName || MAJOR_TICKERS[i], date, epsEstimate: estimate, time: 'unknown' });
+// Forecasts for the soonest reports that have none. A slow feed costs the forecasts, never the calendar.
+const ESTIMATE_LOOKUPS = 60;
+const ESTIMATE_BUDGET_MS = 3000;
+async function withEstimates(rows, today) {
+  const symbols = needingEstimates(rows, today, ESTIMATE_LOOKUPS);
+  let timer;
+  const found = await Promise.race([
+    Promise.allSettled(symbols.map((s) => yahooFinance.quoteSummary(s, { modules: ['calendarEvents'] }))),
+    new Promise((done) => { timer = setTimeout(() => done([]), ESTIMATE_BUDGET_MS); }),
+  ]);
+  clearTimeout(timer);
+  const bySymbol = new Map();
+  found.forEach((r, i) => {
+    const entry = r.status === 'fulfilled' ? r.value?.calendarEvents?.earnings : null;
+    if (entry) bySymbol.set(symbols[i], entry);
   });
-  return rows.sort((a, b) => a.date.localeCompare(b.date));
+  return fillEstimates(rows, bySymbol);
 }
 
 async function earnings(req, res) {
@@ -120,24 +118,27 @@ async function earnings(req, res) {
   const cached = getCached(cacheKey);
   if (cached) return res.json(cached);
 
-  let rows = [];
+  let listed = [];
   try {
-    rows = await fmpEarnings(from, to);
+    listed = await fmpEarnings(from, to);
   } catch (e) {
     warn('earnings (FMP)', e);
   }
-  if (rows.length === 0) {
-    try {
-      rows = await majorEarnings(from, to);
-    } catch (e) {
-      warn('earnings (Yahoo majors)', e);
-    }
-  }
-  if (rows.length === 0) {
+  // One batched look-up names the listed companies and gives the next report date of the large ones.
+  const wanted = new Set(earningsSymbols(listed));
+  const quotes = await getQuoteMap([...new Set([...wanted, ...HEATMAP_SYMBOLS])]).catch((e) => { warn('earnings quotes (Yahoo)', e); return new Map(); });
+  const names = new Map([...quotes].map(([symbol, q]) => [symbol, { name: q.longName || q.shortName || symbol, marketCap: q.marketCap ?? null }]));
+  const calendar = mapFmpEarnings(listed.filter((r) => wanted.has(r.symbol)), names);
+  const large = HEATMAP_SYMBOLS.map((s) => quotes.get(s)).filter(Boolean);
+  const merged = mergeEarnings(calendar, quoteEarningsRows(large, { from, to, today: newYorkDay(today) }));
+  if (merged.length === 0) {
     res.setHeader('Cache-Control', 'no-store'); // do not pin an empty answer
     return res.json([]);
   }
-  setCached(cacheKey, rows, TTL.earnings);
+  const rows = await withEstimates(merged, newYorkDay(today));
+  // Without the quotes the calendar is thin: serve it, but do not keep it for six hours.
+  if (quotes.size) setCached(cacheKey, rows, TTL.earnings);
+  else res.setHeader('Cache-Control', 'no-store');
   return res.json(rows);
 }
 
