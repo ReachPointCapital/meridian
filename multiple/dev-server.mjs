@@ -78,7 +78,8 @@ http.createServer(async (req, res) => {
   const hit = candidates.find((c) => c.startsWith(DIR) && existsSync(c) && statSync(c).isFile());
   if (hit) return sendFile(res, hit);
   // Redirects and rewrites come from vercel.json, as they do on Vercel: an old address moves, a company page serves its tool's page.
-  const rule = (list) => (list || []).map((r) => ({ r, m: matchSource(r.source, url.pathname) })).find((x) => x.m);
+  // Rules with a `has` condition (the old address moving to the new one) depend on the host, so they do not apply locally.
+  const rule = (list) => (list || []).map((r) => ({ r, m: !r.has && matchSource(r.source, url.pathname) })).find((x) => x.m);
   const moved = rule(CONFIG.redirects);
   if (moved) { res.statusCode = moved.r.permanent ? 308 : 307; res.setHeader('Location', moved.r.destination); return res.end(); }
   const rewritten = rule(CONFIG.rewrites);

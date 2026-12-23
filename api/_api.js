@@ -8,7 +8,8 @@ const ALLOWED_METHODS = 'GET, HEAD, OPTIONS';
 const GENERIC_ERROR = 'Data is temporarily unavailable';
 
 const STATIC_ORIGINS = new Set([
-  'https://meridian.reachpointcapital.com',
+  'https://multiple.reachpointcapital.com',
+  'https://meridian.reachpointcapital.com', // the old address: pages already open keep working
   'https://reachpointcapital.com',
   'https://www.reachpointcapital.com',
   'http://localhost:3000',

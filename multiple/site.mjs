@@ -1,9 +1,9 @@
 // What the site says about itself: one entry per address, the private pages, and the files search engines read
 // (sitemap.xml, robots.txt, llms.txt). build.mjs writes a page for each entry; the tests keep the wording honest
 // (no performance claims, no index the app does not carry, no "real-time").
-export const ORIGIN = 'https://meridian.reachpointcapital.com';
+export const ORIGIN = 'https://multiple.reachpointcapital.com';
 // The date the text of these pages last changed; it feeds the sitemap's lastmod. Change it when the copy below changes.
-export const UPDATED = '2026-12-21';
+export const UPDATED = '2026-12-23';
 
 const feature = (label, path, text) => ({ label, path, text });
 

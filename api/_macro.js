@@ -6,7 +6,7 @@
 
 const FRED_CSV = 'https://fred.stlouisfed.org/graph/fredgraph.csv';
 const BOE_CSV = 'https://www.bankofengland.co.uk/boeapps/database/_iadb-fromshowcolumns.asp';
-const USER_AGENT = 'Mozilla/5.0 (compatible; Meridian/1.0; +https://meridian.reachpointcapital.com)';
+const USER_AGENT = 'Mozilla/5.0 (compatible; multiple/1.0; +https://multiple.reachpointcapital.com)';
 const MONTHS = { Jan: '01', Feb: '02', Mar: '03', Apr: '04', May: '05', Jun: '06', Jul: '07', Aug: '08', Sep: '09', Oct: '10', Nov: '11', Dec: '12' };
 
 const round = (n, places = 4) => (n == null ? null : Math.round(n * 10 ** places) / 10 ** places);

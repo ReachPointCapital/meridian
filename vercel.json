@@ -34,6 +34,7 @@
     }
   ],
   "redirects": [
+    { "source": "/(.*)", "has": [{ "type": "host", "value": "meridian.reachpointcapital.com" }], "destination": "https://multiple.reachpointcapital.com/$1", "permanent": true },
     { "source": "/login", "destination": "/", "permanent": true },
     { "source": "/signup", "destination": "/", "permanent": true },
     { "source": "/reset-password", "destination": "/", "permanent": true },

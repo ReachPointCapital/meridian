@@ -35,13 +35,27 @@ test('a page gets its own title, description, address, robots rule, script and r
   const html = pageHtml(template, PAGES[1], PAGES, { js: 'app.abc.js', css: 'app.def.css' });
   for (const marker of ['/*HEAD*/', '/*CSS*/', '/*SHELL*/', '/*SCRIPTS*/']) assert.ok(!html.includes(marker), marker);
   assert.match(html, /<title>Dashboard &lt;b&gt;<\/title>/); // page text is escaped
-  assert.match(html, /<link rel="canonical" href="https:\/\/meridian\.reachpointcapital\.com\/dashboard">/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/multiple\.reachpointcapital\.com\/dashboard">/);
   assert.match(html, /<meta name="robots" content="index, follow/);
   assert.match(html, /<script src="\/assets\/app\.abc\.js" defer><\/script>/);
   assert.match(html, /<link rel="stylesheet" href="\/assets\/app\.def\.css">/);
   assert.match(html, /<h1>Dashboard<\/h1>/);
   assert.match(html, /Content-Security-Policy/);
   assert.doesNotMatch(html, /<script>[^<]/); // no inline script: the page policy blocks it
+});
+
+test('the home page tells search engines what the app is and who makes it; other pages do not repeat it', () => {
+  const template = readFileSync(new URL('../../template.html', import.meta.url), 'utf8');
+  const assets = { js: 'app.abc.js', css: 'app.def.css' };
+  const found = pageHtml(template, PAGES[0], PAGES, assets).match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+  assert.ok(found, 'structured data on the home page');
+  const data = JSON.parse(found[1]);
+  assert.equal(data['@type'], 'WebApplication');
+  assert.equal(data.name, 'multiple');
+  assert.equal(data.alternateName, 'Meridian');
+  assert.equal(data.url, 'https://multiple.reachpointcapital.com/');
+  assert.equal(data.publisher.name, 'Reach Point Capital');
+  assert.doesNotMatch(pageHtml(template, PAGES[1], PAGES, assets), /ld\+json/);
 });
 
 test('client-only pages (sign-in) are kept out of search results', () => {
@@ -110,7 +124,7 @@ test('building also writes the sitemap, robots, the not-found page and the priva
   assert.match(readFileSync(path.join(out, 'watchlist.html'), 'utf8'), /<meta name="robots" content="noindex, nofollow">/);
   assert.match(readFileSync(path.join(out, '404.html'), 'utf8'), /<meta name="robots" content="noindex, nofollow">/);
   assert.doesNotMatch(readFileSync(path.join(out, 'sitemap.xml'), 'utf8'), /watchlist|portfolio|404/);
-  assert.match(readFileSync(path.join(out, 'robots.txt'), 'utf8'), /Sitemap: https:\/\/meridian\.reachpointcapital\.com\/sitemap\.xml/);
+  assert.match(readFileSync(path.join(out, 'robots.txt'), 'utf8'), /Sitemap: https:\/\/multiple\.reachpointcapital\.com\/sitemap\.xml/);
   assert.match(readFileSync(path.join(out, 'dashboard.html'), 'utf8'), /<h1>[^<]+<\/h1>/);
 });
 

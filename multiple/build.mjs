@@ -92,6 +92,18 @@ export function headHtml(page, assets) {
     `<meta name="description" content="${esc(page.description)}">`,
     `<meta name="robots" content="${robots}">`,
     `<link rel="canonical" href="${esc(url)}">`,
+    // Structured data for search engines, on the home page only. It is data, not a script, so the page policy does not apply.
+    ...(page.path === '/' ? [`<script type="application/ld+json">${JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'WebApplication',
+      name: 'multiple',
+      alternateName: 'Meridian',
+      url,
+      description: page.description,
+      applicationCategory: 'FinanceApplication',
+      operatingSystem: 'Web',
+      publisher: { '@type': 'Organization', name: 'Reach Point Capital', url: 'https://reachpointcapital.com/' },
+    }).replace(/</g, '\\u003c')}</script>`] : []),
     '<meta property="og:type" content="website"><meta property="og:site_name" content="multiple">',
     `<meta property="og:url" content="${esc(url)}"><meta property="og:title" content="${esc(page.title)}"><meta property="og:description" content="${esc(page.description)}">`,
     `<meta property="og:image" content="${image}">`,
