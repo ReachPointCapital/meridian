@@ -45,7 +45,7 @@ test('only GET, HEAD and OPTIONS are allowed', async () => {
 });
 
 test('CORS: our own origins are allowed, everyone else gets no CORS headers', async () => {
-  const allowed = ['https://meridian.reachpointcapital.com', 'https://reachpointcapital.com', 'http://localhost:3000',
+  const allowed = ['https://multiple.reachpointcapital.com', 'https://meridian.reachpointcapital.com', 'https://reachpointcapital.com', 'http://localhost:3000',
     'https://meridian-git-feat-x-reachpointlabs-projects.vercel.app'];
   for (const origin of allowed) {
     const res = fakeRes();

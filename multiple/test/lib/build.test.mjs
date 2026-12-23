@@ -35,7 +35,7 @@ test('a page gets its own title, description, address, robots rule, script and r
   const html = pageHtml(template, PAGES[1], PAGES, { js: 'app.abc.js', css: 'app.def.css' });
   for (const marker of ['/*HEAD*/', '/*CSS*/', '/*SHELL*/', '/*SCRIPTS*/']) assert.ok(!html.includes(marker), marker);
   assert.match(html, /<title>Dashboard &lt;b&gt;<\/title>/); // page text is escaped
-  assert.match(html, /<link rel="canonical" href="https:\/\/meridian\.reachpointcapital\.com\/dashboard">/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/multiple\.reachpointcapital\.com\/dashboard">/);
   assert.match(html, /<meta name="robots" content="index, follow/);
   assert.match(html, /<script src="\/assets\/app\.abc\.js" defer><\/script>/);
   assert.match(html, /<link rel="stylesheet" href="\/assets\/app\.def\.css">/);
@@ -110,7 +110,7 @@ test('building also writes the sitemap, robots, the not-found page and the priva
   assert.match(readFileSync(path.join(out, 'watchlist.html'), 'utf8'), /<meta name="robots" content="noindex, nofollow">/);
   assert.match(readFileSync(path.join(out, '404.html'), 'utf8'), /<meta name="robots" content="noindex, nofollow">/);
   assert.doesNotMatch(readFileSync(path.join(out, 'sitemap.xml'), 'utf8'), /watchlist|portfolio|404/);
-  assert.match(readFileSync(path.join(out, 'robots.txt'), 'utf8'), /Sitemap: https:\/\/meridian\.reachpointcapital\.com\/sitemap\.xml/);
+  assert.match(readFileSync(path.join(out, 'robots.txt'), 'utf8'), /Sitemap: https:\/\/multiple\.reachpointcapital\.com\/sitemap\.xml/);
   assert.match(readFileSync(path.join(out, 'dashboard.html'), 'utf8'), /<h1>[^<]+<\/h1>/);
 });
 
