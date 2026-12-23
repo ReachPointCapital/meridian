@@ -15,8 +15,8 @@ const PORT = Number(arg('port', 4173));
 const DIR = path.resolve(arg('dir', path.join(HERE, 'dist')));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.ttf': 'font/ttf', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.txt': 'text/plain', '.xml': 'application/xml' };
 
-// --mock-accounts [AAPL,TM]: a stand-in for the shared account service at /tranche, for trying sign-in without Google.
-// Opening /tranche/api/auth/google/start signs in a test person; the optional list is the watchlist already "saved" for them.
+// --mock-accounts [AAPL,TM]: a stand-in for the shared account service at /tranche and the sign-in page at /access/, for
+// trying sign-in locally. Opening /access/ signs in a test person; the optional list is the watchlist already "saved" for them.
 const MOCK = process.argv.includes('--mock-accounts');
 const MOCK_ARG = process.argv[process.argv.indexOf('--mock-accounts') + 1];
 const mock = { saved: MOCK_ARG && !MOCK_ARG.startsWith('--') ? MOCK_ARG.split(',') : null, log: [] };
@@ -28,7 +28,7 @@ async function mockAccounts(req, res, url) {
   let body = ''; for await (const c of req) body += c;
   mock.log.push({ method: req.method, route, csrf: req.headers['x-tranche-csrf'] || null, body: body || null });
   if (route === '/_log') return send(200, mock.log);
-  if (route === '/api/auth/google/start') return send(302, undefined, { Location: url.searchParams.get('return') || '/', 'Set-Cookie': 'mock_session=1; Path=/' });
+  if (route === '/access/') return send(302, undefined, { Location: url.searchParams.get('return') || '/', 'Set-Cookie': 'mock_session=1; Path=/' });
   if (!signedIn) return send(401, { error: 'not signed in' });
   if (route === '/api/me' && req.method === 'GET') return send(200, MOCK_ME);
   if (route === '/api/me' && req.method === 'DELETE') return send(200, {}, { 'Set-Cookie': 'mock_session=; Path=/; Max-Age=0' });
@@ -71,7 +71,7 @@ function sendFile(res, file, status = 200) {
 
 http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
-  if (MOCK && url.pathname.startsWith('/tranche/')) return mockAccounts(req, res, url);
+  if (MOCK && (url.pathname.startsWith('/tranche/') || url.pathname === '/access/')) return mockAccounts(req, res, url);
   if (url.pathname.startsWith('/api/')) return runApi(url.pathname.slice(5).replace(/\/$/, ''), url, req, res);
   const clean = path.normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, '');
   const candidates = [path.join(DIR, clean), path.join(DIR, `${clean}.html`), path.join(DIR, clean, 'index.html')];
