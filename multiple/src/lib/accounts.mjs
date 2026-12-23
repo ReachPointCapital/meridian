@@ -1,13 +1,25 @@
 // multiple's accounts live in tranche_ (Reach Point Capital's credit terminal): one Reach Point account for every tool.
-// Sign-in is Google, at tranche_'s address; the browser keeps one HttpOnly cookie for .reachpointcapital.com, and this
-// page only ever asks "who is this?" and reads and writes its own per-person data there (the watchlist).
+// Sign-in happens on the company site's sign-in page (email and password, or Google); the browser keeps one HttpOnly cookie,
+// and this page only ever asks "who is this?" and reads and writes its own per-person data there (the watchlist).
 // Nothing here sees the cookie, a password or a token. Ported from the old app's src/lib/identity.js, without its build-time settings.
 
 export const ACCOUNTS_URL = 'https://reachpointcapital.com/tranche';
+// Built from ACCOUNTS_URL so a local build against a stand-in service moves the sign-in page with it.
+export const ACCESS_URL = ACCOUNTS_URL.replace(/\/tranche$/, '/access/');
 
 export function signInUrl(returnTo) {
-  return `${ACCOUNTS_URL}/api/auth/google/start?return=${encodeURIComponent(returnTo)}`;
+  return `${ACCESS_URL}?return=${encodeURIComponent(returnTo)}`;
 }
+
+const SIGNIN_FAILURES = {
+  cancelled: 'Sign-in was cancelled.',
+  state: 'That sign-in link expired. Please try again.',
+  link_needed: 'An account with that email address already exists. We have emailed that address a link: sign in with your password, open the link, and Google will be added to the account.',
+};
+
+// The account service sends a failed Google sign-in back here as ?signin=failed&reason=...
+export const signInFailure = (reason) =>
+  (Object.prototype.hasOwnProperty.call(SIGNIN_FAILURES, reason) ? SIGNIN_FAILURES[reason] : 'Sign-in is temporarily unavailable. Please try again in a few minutes.');
 
 export const exportUrl = () => `${ACCOUNTS_URL}/api/me/export`;
 

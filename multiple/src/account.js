@@ -1,10 +1,9 @@
-/* ---------- ACCOUNT: one Reach Point sign-in (Google, through tranche_), a synced watchlist, and the old app's saved data ---------- */
+/* ---------- ACCOUNT: one Reach Point sign-in (on the company site), a synced watchlist, and the old app's saved data ---------- */
 // ACCT.state: 'out' (nobody signed in) | 'in' | 'down' (the account service could not be reached).
 // ACCT.synced turns true once the saved watchlist has been read for this sign-in; only then are changes written back, so a
 // slow or failed read can never overwrite what is saved.
 const ACCT = { me: null, state: 'out', synced: false, timer: 0 };
 const SIGNIN_UNAVAILABLE = 'Sign-in is temporarily unavailable. Please try again in a few minutes.';
-const SIGNIN_FAILURES = { cancelled: 'Sign-in was cancelled.', state: 'That sign-in link expired. Please try again.' };
 
 // Someone who used the app before the rename keeps their watchlist, holdings and acknowledged notice. Runs once per browser
 // and never overwrites anything saved here since. The old keys stay where they are, so rolling back loses nothing.
@@ -57,7 +56,7 @@ function acctSaveWatch(list) {
 async function initAccount() {
   const q = new URLSearchParams(location.search);
   if (q.get('signin') === 'failed') {
-    const msg = SIGNIN_FAILURES[q.get('reason')] || SIGNIN_UNAVAILABLE;
+    const msg = signInFailure(q.get('reason'));
     q.delete('signin'); q.delete('reason');
     history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : ''));
     openDialog('Sign-in', `<p>${esc(msg)}</p>`, [{ label: 'Close', pri: true, fn: closeDialog }]);

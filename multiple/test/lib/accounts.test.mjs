@@ -1,14 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ACCOUNTS_URL, signInUrl, getMe, signOutRequest, deleteAccount, exportUrl, getWatchlist, putWatchlist, importLegacy, chooseWatchlist } from '../../src/lib/accounts.mjs';
+import { ACCOUNTS_URL, signInUrl, signInFailure, getMe, signOutRequest, deleteAccount, exportUrl, getWatchlist, putWatchlist, importLegacy, chooseWatchlist } from '../../src/lib/accounts.mjs';
 
 const reply = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
 const recorder = (res) => { const calls = []; const fn = async (url, init) => { calls.push({ url, init }); return typeof res === 'function' ? res(url, init) : res; }; fn.calls = calls; return fn; };
 
-test('sign-in goes to the shared account service and comes back to the page the person was on', () => {
+test('sign-in goes to the company sign-in page and comes back to the page the person was on', () => {
   assert.equal(ACCOUNTS_URL, 'https://reachpointcapital.com/tranche');
-  assert.equal(signInUrl('https://meridian.reachpointcapital.com/analysis/aapl'), 'https://reachpointcapital.com/tranche/api/auth/google/start?return=https%3A%2F%2Fmeridian.reachpointcapital.com%2Fanalysis%2Faapl');
+  assert.equal(signInUrl('https://meridian.reachpointcapital.com/analysis/aapl'), 'https://reachpointcapital.com/access/?return=https%3A%2F%2Fmeridian.reachpointcapital.com%2Fanalysis%2Faapl');
   assert.equal(exportUrl(), 'https://reachpointcapital.com/tranche/api/me/export');
+});
+
+test('a Google sign-in that could not finish says why', () => {
+  assert.equal(signInFailure('cancelled'), 'Sign-in was cancelled.');
+  assert.match(signInFailure('link_needed'), /already exists.*password.*Google/);
+  assert.match(signInFailure('something_new'), /temporarily unavailable/);
+  assert.match(signInFailure('toString'), /temporarily unavailable/);
 });
 
 test('getMe returns the signed-in person, null when nobody is, and throws when the service is down', async () => {
