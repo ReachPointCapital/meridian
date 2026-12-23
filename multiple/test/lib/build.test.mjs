@@ -44,6 +44,20 @@ test('a page gets its own title, description, address, robots rule, script and r
   assert.doesNotMatch(html, /<script>[^<]/); // no inline script: the page policy blocks it
 });
 
+test('the home page tells search engines what the app is and who makes it; other pages do not repeat it', () => {
+  const template = readFileSync(new URL('../../template.html', import.meta.url), 'utf8');
+  const assets = { js: 'app.abc.js', css: 'app.def.css' };
+  const found = pageHtml(template, PAGES[0], PAGES, assets).match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+  assert.ok(found, 'structured data on the home page');
+  const data = JSON.parse(found[1]);
+  assert.equal(data['@type'], 'WebApplication');
+  assert.equal(data.name, 'multiple');
+  assert.equal(data.alternateName, 'Meridian');
+  assert.equal(data.url, 'https://multiple.reachpointcapital.com/');
+  assert.equal(data.publisher.name, 'Reach Point Capital');
+  assert.doesNotMatch(pageHtml(template, PAGES[1], PAGES, assets), /ld\+json/);
+});
+
 test('client-only pages (sign-in) are kept out of search results', () => {
   const template = readFileSync(new URL('../../template.html', import.meta.url), 'utf8');
   const html = pageHtml(template, PAGES[2], PAGES, { js: 'a.js', css: 'a.css' });
