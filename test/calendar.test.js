@@ -177,3 +177,21 @@ test('an estimate is used only for the same report, and never overwrites the cal
   assert.deepEqual(out.map((r) => [r.symbol, r.epsEstimate, r.revenueEstimate]), [['JPM', 5.82, 50], ['OLD', null, null], ['OWN', 2, 50]]);
   assert.equal(rows[0].epsEstimate, null); // the input is left alone
 });
+
+const { memo, clampRange } = require('../api/_calendar');
+
+test('an expensive look-up is done once per period, shared while it runs, and a failure is not kept', async () => {
+  let calls = 0; let t = 0; let fail = false;
+  const get = memo(async () => { calls += 1; if (fail) throw new Error('down'); return calls; }, 1000, () => t);
+  assert.deepEqual(await Promise.all([get(), get()]), [1, 1]);
+  t = 999; assert.equal(await get(), 1);
+  t = 1001; assert.equal(await get(), 2);
+  t = 3000; fail = true; await assert.rejects(get(), /down/);
+  fail = false; assert.equal(await get(), 4);
+});
+
+test('a calendar range is held to what the calendar can answer', () => {
+  assert.deepEqual(clampRange('2026-12-01', '2027-02-01', '2026-12-21'), ['2026-12-01', '2027-02-01']);
+  assert.deepEqual(clampRange('2020-01-01', '2030-01-01', '2026-12-21'), ['2026-10-22', '2027-04-30']);
+  assert.deepEqual(clampRange(undefined, undefined, '2026-12-21'), ['2026-12-21', '2027-01-04']);
+});

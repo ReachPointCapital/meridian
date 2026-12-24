@@ -87,3 +87,18 @@ test('mapQuote carries the next report date when the company has one ahead', () 
   assert.equal(mapQuote(raw).nextEarnings, undefined);
   assert.equal(mapQuote({ ...raw, earningsTimestampStart: new Date('2020-01-01') }).nextEarnings, undefined);
 });
+
+const { mapExtras } = require('../api/_yahoo');
+test('mapExtras turns the summary into dividends, holders, short interest and insider trades', () => {
+  const x = mapExtras({
+    summaryDetail: { dividendRate: 1.08, dividendYield: 0.0033, payoutRatio: 0.118, exDividendDate: new Date('2026-11-12'), fiveYearAvgDividendYield: 0.46 },
+    defaultKeyStatistics: { sharesShort: 164838306, sharesShortPriorMonth: new Date(144791472 * 1000), shortRatio: 3.23, shortPercentOfFloat: 0.0114, dateShortInterest: new Date('2026-11-30') },
+    majorHoldersBreakdown: { insidersPercentHeld: 0.0169, institutionsPercentHeld: 0.665, institutionsCount: 7811 },
+    insiderTransactions: { transactions: [{ filerName: 'BORDERS BEN', filerRelation: 'Officer', transactionText: 'Sale at price 326.64 per share.', shares: 114, value: 37237, startDate: new Date('2026-12-16') }, { filerName: '', startDate: null }] },
+  });
+  assert.deepEqual(x.dividends, { rate: 1.08, yield: 0.0033, payout: 0.118, exDate: '2026-11-12', fiveYearYield: 0.46 });
+  assert.equal(x.short.prior, 144791472);
+  assert.equal(x.holders.institutionCount, 7811);
+  assert.deepEqual(x.insiders, [{ name: 'BORDERS BEN', relation: 'Officer', text: 'Sale at price 326.64 per share.', shares: 114, value: 37237, date: '2026-12-16' }]);
+  assert.deepEqual(mapExtras({}), { dividends: null, holders: null, short: null, insiders: [] });
+});
